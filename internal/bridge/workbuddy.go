@@ -333,7 +333,8 @@ func (a *App) restoreWorkBuddy() error {
 func (a *App) clientStates() object {
 	s := a.snapshot()
 	return object{"codexEnabled": s.Codex, "claudeEnabled": s.Claude,
-		"copilotEnabled": s.Copilot, "workbuddyEnabled": s.WorkBuddy}
+		"copilotEnabled": s.Copilot, "workbuddyEnabled": s.WorkBuddy,
+		"antigravityEnabled": s.Antigravity}
 }
 
 func (a *App) toggleWorkBuddy() error {

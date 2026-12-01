@@ -81,7 +81,7 @@ func checkMacHarness(test string) error {
 	if err = os.MkdirAll(filepath.Join(app, "MacOS"), 0700); err != nil {
 		return err
 	}
-	for _, name := range []string{"modelbridge-icon.png", "github.png", "claude.png", "codex.png", "workbuddy.png"} {
+	for _, name := range []string{"modelbridge-icon.png", "github.png", "claude.png", "codex.png", "workbuddy.png", "antigravity.png"} {
 		if err = copyFile(filepath.Join(root, "assets", name), filepath.Join(app, "Resources", name)); err != nil {
 			return err
 		}

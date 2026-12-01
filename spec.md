@@ -3,8 +3,8 @@
 ## 产品定义
 
 - 本文是 ModelBridge 产品行为与用户体验的唯一 source of truth。
-- ModelBridge 为 Claude Code、Codex、GitHub Copilot app 和 WorkBuddy 提供统一的推理来源管理。
-- 客户端名称显示为 `Codex`、`Claude Code`、`GitHub Copilot`、`WorkBuddy`。
+- ModelBridge 为 Claude Code、Codex、GitHub Copilot app、WorkBuddy 和 Google Antigravity 提供统一的推理来源管理。
+- 客户端名称显示为 `Codex`、`Claude Code`、`GitHub Copilot`、`WorkBuddy`、`Google Antigravity`。
 - 支持 macOS 13+ 的 Apple Silicon / Intel，以及 Windows 10/11 x64。
 - 两个平台提供一致的 source 管理、模型选择和客户端控制体验。
 
@@ -232,3 +232,10 @@
 - 命名 ID `modelbridge/<wire-id>` 精确路由所选模型；移除旧版虚拟 `modelbridge` / Auto 模型项，旧别名请求提示选择具体模型，不再自动路由。Responses-only 模型由应用完成 Chat Completions 协议转换，包括 streaming、tool calls/results、图像和 reasoning effort。
 - 关闭、断开或退出时仅恢复受管理的模型项，保留其他 provider 和用户后续编辑；开关偏好持久化，旧版单模型恢复记录自动迁移。既有 WorkBuddy 对话模型选择不被强制更改。
 - App Store 版通过既有 security-scoped bookmark 流程获取 WorkBuddy 配置目录访问权。
+
+### Google Antigravity
+
+- 主屏在 WorkBuddy 下方增加 Google Antigravity 独立开关，沿用 Working... / Active / Paused。
+- 开启后自动同步当前账号可用模型（上限 32 个，并确保 `maxOutputTokens < maxTokens`）到 `~/.antigravity/settings.json` 与 `~/.gemini/config/config.json`，配置 `wireProtocol: "openai"`。
+- 独立 loopback endpoint 为 `127.0.0.1:18927`（兼容 `/models`、`/v1/models`、`/chat/completions`、`/v1/chat/completions`），自动以 `200 {}` 应答 `POST /v1beta:*` telemetry 请求，并对 Responses-only 模型做透明协议转换。
+- 关闭、断开或退出时仅恢复受管理的 `gateway` 与 `models` 字段，保留其他用户配置；开关偏好持久化。

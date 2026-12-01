@@ -69,6 +69,7 @@ const (
 	*/
 	idCopilot
 	idWorkBuddy
+	idAntigravity
 	idAppearanceLabel
 	idAppearance
 	idAccounts
@@ -155,6 +156,8 @@ type Window struct {
 	font, heading, small, tiny, bold, codeFont, inputFont, symbolFont, icon, brush, inputBrush uintptr
 	dark                                                                                       bool
 	highContrast                                                                               bool
+	glassActive                                                                                bool
+	glassBottomPx                                                                              int32
 	foreground, background                                                                     uintptr
 	palette                                                                                    palette
 	artwork                                                                                    map[string]image.Image
@@ -271,6 +274,7 @@ func (w *Window) build() error {
 		{"BUTTON", "C&laude Code", "connected", idClaude, 18, 162, 364, 44, 0x10000 | 3},
 		{"BUTTON", "GitHub Cop&ilot", "connected", idCopilot, 18, 206, 364, 44, 0x10000 | 3},
 		{"BUTTON", "&WorkBuddy", "connected", idWorkBuddy, 18, 250, 364, 44, 0x10000 | 3},
+		{"BUTTON", "Google &Antigravity", "connected", idAntigravity, 18, 294, 364, 44, 0x10000 | 3},
 		{"BUTTON", "Back", "settings", idSettingsBack, 16, 16, 32, 32, 0x10000},
 		{"STATIC", "Settings", "settings", 9, 48, 24, 328, 22, 0},
 		{"BUTTON", "&Start at login", "settings", idStartup, 16, 64, 368, 32, 0x10000 | 3},
@@ -434,7 +438,7 @@ func (w *Window) post(path string, value map[string]any) {
 	}
 	w.focus = proc("GetFocus")
 	w.busy = true
-	w.pendingBridge = map[string]int{"/api/toggle-codex": idCodex, "/api/toggle-claude": idClaude, "/api/toggle-copilot": idCopilot, "/api/toggle-workbuddy": idWorkBuddy}[path]
+	w.pendingBridge = map[string]int{"/api/toggle-codex": idCodex, "/api/toggle-claude": idClaude, "/api/toggle-copilot": idCopilot, "/api/toggle-workbuddy": idWorkBuddy, "/api/toggle-antigravity": idAntigravity}[path]
 	w.notice = ""
 	if w.pendingBridge == 0 && path != "/api/settings" && path != "/api/appearance" && path != "/api/language" {
 		w.notice = "Working..."
@@ -548,6 +552,7 @@ func (w *Window) render() {
 	check(idClaude, w.status["claudeEnabled"])
 	check(idCopilot, w.status["copilotEnabled"])
 	check(idWorkBuddy, w.status["workbuddyEnabled"])
+	check(idAntigravity, w.status["antigravityEnabled"])
 	check(idStartup, w.settings["startAtLogin"])
 	check(idTray, w.settings["closeToTray"])
 	appearance := uintptr(0)
@@ -709,8 +714,8 @@ func (w *Window) accept(e event) {
 		w.status["language"] = e.value["language"]
 	case "/api/settings":
 		w.settings = e.value
-	case "/api/toggle-codex", "/api/toggle-claude", "/api/toggle-copilot", "/api/toggle-workbuddy":
-		for _, key := range []string{"codexEnabled", "claudeEnabled", "copilotEnabled", "workbuddyEnabled"} {
+	case "/api/toggle-codex", "/api/toggle-claude", "/api/toggle-copilot", "/api/toggle-workbuddy", "/api/toggle-antigravity":
+		for _, key := range []string{"codexEnabled", "claudeEnabled", "copilotEnabled", "workbuddyEnabled", "antigravityEnabled"} {
 			w.status[key] = e.value[key]
 		}
 	/*
@@ -861,6 +866,8 @@ func (w *Window) command(id int) {
 		w.post("/api/toggle-copilot", map[string]any{})
 	case idWorkBuddy:
 		w.post("/api/toggle-workbuddy", map[string]any{})
+	case idAntigravity:
+		w.post("/api/toggle-antigravity", map[string]any{})
 	case idDisconnect:
 		if err := w.showAccounts(); err != nil {
 			w.notice = err.Error()
@@ -1062,6 +1069,7 @@ func (w *Window) applyTheme() {
 	}
 	p := themePalette(dark, high)
 	if w.brush != 0 && p == w.palette {
+		w.applyBackdrop()
 		return
 	}
 	w.dark, w.highContrast, w.palette = dark, high, p
@@ -1077,6 +1085,7 @@ func (w *Window) applyTheme() {
 		enabled = 1
 	}
 	syscall.NewLazyDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute").Call(w.Handle, 20, uintptr(unsafe.Pointer(&enabled)), 4)
+	w.applyBackdrop()
 	for _, c := range w.controls {
 		theme := "Explorer"
 		if dark {
@@ -1085,6 +1094,35 @@ func (w *Window) applyTheme() {
 		syscall.NewLazyDLL("uxtheme.dll").NewProc("SetWindowTheme").Call(c.handle, uintptr(unsafe.Pointer(wide(theme))), 0)
 	}
 	proc("InvalidateRect", w.Handle, 0, 1)
+}
+func (w *Window) glassBottom() bool {
+	return w.view == "connected" && !w.highContrast
+}
+func (w *Window) applyBackdrop() {
+	if w.Handle == 0 {
+		return
+	}
+	wantGlass := w.glassBottom()
+	var wantBottom int32
+	if wantGlass {
+		wantBottom = int32((w.contentHeight() - 100) * w.dpi / 96)
+	}
+	if w.glassActive == wantGlass && w.glassBottomPx == wantBottom {
+		return
+	}
+	w.glassActive, w.glassBottomPx = wantGlass, wantBottom
+	dwm := syscall.NewLazyDLL("dwmapi.dll")
+	type dwmMargins struct {
+		Left, Right, Top, Bottom int32
+	}
+	backdrop := int32(1) // DWMSBT_NONE
+	margins := dwmMargins{}
+	if wantGlass {
+		backdrop = 3 // DWMSBT_TRANSIENTWINDOW (Acrylic)
+		margins.Bottom = wantBottom
+	}
+	dwm.NewProc("DwmSetWindowAttribute").Call(w.Handle, 38, uintptr(unsafe.Pointer(&backdrop)), 4)
+	dwm.NewProc("DwmExtendFrameIntoClientArea").Call(w.Handle, uintptr(unsafe.Pointer(&margins)))
 }
 func systemDark() bool {
 	adv := syscall.NewLazyDLL("advapi32.dll")

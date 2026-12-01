@@ -216,7 +216,7 @@ func build(target, destination string) error {
 			return err
 		}
 	}
-	for _, name := range []string{"native.go", "modelbridge-icon.ico", "modelbridge-icon.png", "github.png", "claude.png", "codex.png", "workbuddy.png"} {
+	for _, name := range []string{"native.go", "modelbridge-icon.ico", "modelbridge-icon.png", "github.png", "claude.png", "codex.png", "workbuddy.png", "antigravity.png"} {
 		if err = copyFile(filepath.Join(source, "assets", name), filepath.Join(workspace, "assets", name)); err != nil {
 			return err
 		}
@@ -279,7 +279,7 @@ func buildMac(workspace, output string, env []string, version string) error {
 	if err := os.MkdirAll(filepath.Join(app, "MacOS"), 0700); err != nil {
 		return err
 	}
-	for _, name := range []string{"modelbridge-icon.png", "github.png", "claude.png", "codex.png", "workbuddy.png"} {
+	for _, name := range []string{"modelbridge-icon.png", "github.png", "claude.png", "codex.png", "workbuddy.png", "antigravity.png"} {
 		if err := copyFile(filepath.Join(workspace, "assets", name), filepath.Join(app, "Resources", name)); err != nil {
 			return err
 		}

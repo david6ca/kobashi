@@ -1,6 +1,6 @@
 # ModelBridge
 
-Route Claude Code, OpenAI Codex, GitHub Copilot, and WorkBuddy through GitHub Copilot or managed local models.
+Route Claude Code, OpenAI Codex, GitHub Copilot, WorkBuddy, and Google Antigravity through GitHub Copilot or managed local models.
 
 ModelBridge is a local bridge that lets [Claude Code](https://www.anthropic.com/claude-code), [OpenAI Codex](https://openai.com/index/introducing-gpt-5-3-codex/), and the [GitHub Copilot app](https://github.com/github/app) use your existing GitHub Copilot subscription instead of separate Anthropic or OpenAI API keys. The Copilot app can keep its own GitHub login while using the account connected to ModelBridge for model inference.
 
@@ -37,7 +37,7 @@ ModelBridge; the upgrade never stops your active connection automatically.
 
 1. **Double-click** the app — a native Win32 window opens on Windows, or a Cocoa window on macOS
 2. **Click Not Connected** — on macOS, choose **Add GitHub account** for GitHub device authorization, or **Add a local model** for local setup. After connecting, **Connected** opens the account menu. Windows retains its GitHub sign-in flow.
-3. **Toggle the clients** — enable Claude, Codex, Copilot, and/or WorkBuddy
+3. **Toggle the clients** — enable Claude, Codex, Copilot, WorkBuddy, and/or Google Antigravity
 4. **Connect your clients** — ModelBridge auto-configures `~/.claude/settings.json` and `~/.codex/`. Enabling Copilot registers its provider when the app is available and automatically connects eligible idle local sessions; no preselected session is required.
 
 The Go bridge intercepts API requests on localhost and forwards them to the GitHub Copilot API using your Copilot token. It manages token refresh, config injection, cleanup, and Anthropic↔OpenAI format translation automatically. The application uses only native code and operating-system libraries. The macOS GitHub page only offers device authorization. Click its GitHub URL to open your browser.
@@ -194,6 +194,21 @@ preserves later user edits. The enabled preference survives restarts. Keep
 ModelBridge running; if WorkBuddy has an already-open model picker, reopen it to
 refresh its catalog. No WorkBuddy application files are modified.
 
+### Google Antigravity
+
+Enable **Google Antigravity** in ModelBridge to configure Antigravity's Enterprise
+Gateway (`wireProtocol: "openai"`) in `~/.antigravity/settings.json` and
+`~/.gemini/config/config.json`, synchronized with up to 32 models from the active
+account or local model.
+
+The independent loopback endpoint is `http://127.0.0.1:18927`
+(`18927 + N` with `--port-offset N`), accepting `/models`, `/v1/models`,
+`/chat/completions`, and `/v1/chat/completions` with placeholder key `PROXY_MANAGED`,
+acknowledging Antigravity telemetry calls (`POST /v1beta:*`) with `200 {}`, and
+translating Responses-only models transparently. Turning the switch off,
+disconnecting, or quitting surgically restores `gateway` and `models` while
+preserving unrelated user settings.
+
 ### Multiple accounts
 
 Click anywhere on **Connected** or its arrow to see saved accounts. The current
@@ -225,7 +240,7 @@ the window. Settings are saved in `~/.kobashi/settings.json` independently of yo
 GitHub connection and are preserved when you disconnect. The main window is
 400 logical pixels wide. On macOS, the connected main screen uses a 400 × 259
 content area and Settings uses 400 × 220. Windows reserves additional space
-below its native titlebar: connected content is 400 × 312 and Settings is
+below its native titlebar: connected content is 400 × 356 and Settings is
 400 × 236. Its account card has matching 28-point visible top, bottom and side
 insets; the Settings heading starts at 24 points, with the navigation glyph
 optically aligned. GitHub device authorization uses 400 × 232 on both platforms.

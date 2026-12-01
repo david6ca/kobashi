@@ -19,3 +19,6 @@ var Codex []byte
 
 //go:embed workbuddy.png
 var WorkBuddy []byte
+
+//go:embed antigravity.png
+var Antigravity []byte

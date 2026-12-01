@@ -502,11 +502,11 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 		t.Helper()
 		var client rect
 		proc("GetClientRect", w.Handle, uintptr(unsafe.Pointer(&client)))
-		if client.Right != int32(windowWidth*w.dpi/96) || client.Bottom != int32(312*w.dpi/96) {
+		if client.Right != int32(windowWidth*w.dpi/96) || client.Bottom != int32(356*w.dpi/96) {
 			t.Fatalf("connected/%d DPI does not preserve the padded content size: %v", w.dpi, client)
 		}
 		for id, y := range map[int]int{7: 24, 8: 58, idAccounts: 20, idCodex: 118, idClaude: 162,
-			idCopilot: 206, idWorkBuddy: 250} {
+			idCopilot: 206, idWorkBuddy: 250, idAntigravity: 294} {
 			var bounds rect
 			proc("GetWindowRect", w.control(id), uintptr(unsafe.Pointer(&bounds)))
 			proc("MapWindowPoints", 0, w.Handle, uintptr(unsafe.Pointer(&bounds)), 2)
@@ -568,9 +568,13 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 		if !w.highContrast && pixel(5, 5) != rgb(0) {
 			t.Fatal("connected account region must use a solid black background")
 		}
-		for _, y := range []int{100, 140, 162, 184, 206, 228, 250, 272, 311} {
-			if pixel(0, y) != rgb(w.palette.panel) || pixel(399, y) != rgb(w.palette.panel) ||
-				pixel(200, y) != rgb(w.palette.panel) {
+		surface := rgb(w.palette.panel)
+		if w.glassBottom() {
+			surface = rgb(0)
+		}
+		for _, y := range []int{100, 140, 162, 184, 206, 228, 250, 272, 294, 316, 355} {
+			if pixel(0, y) != surface || pixel(399, y) != surface ||
+				pixel(200, y) != surface {
 				t.Fatalf("connected/%d DPI must use one edge-to-edge client surface at row %d", w.dpi, y)
 			}
 		}
@@ -593,33 +597,23 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 				assertStatus(idAccounts, "Accounts", w.palette.connected)
 				assertConnectedLayout()
 				for _, enabled := range []bool{true, false} {
-					for _, key := range []string{"claudeEnabled", "codexEnabled", "copilotEnabled"} {
+					for _, key := range []string{"claudeEnabled", "codexEnabled", "copilotEnabled", "workbuddyEnabled", "antigravityEnabled"} {
 						w.status[key] = enabled
 					}
 					w.render()
-					dot := w.palette.disconnected
+					track := w.palette.toggle
 					if enabled {
-						dot = w.palette.connected
+						track = w.palette.on
 					}
-					want := color.NRGBA{R: byte(dot >> 16), G: byte(dot >> 8), B: byte(dot), A: 255}
-					for _, id := range []int{idClaude, idCodex, idCopilot} {
-						image := captureClient(t, w.control(id), 364, 44)
-						if got := image.NRGBAAt(62, 27); got != want {
-							t.Fatal("status dot does not use its semantic color", theme, id, enabled, got, want)
-						}
+					want := color.NRGBA{R: byte(track >> 16), G: byte(track >> 8), B: byte(track), A: 255}
+					sampleX := 364 - 54 + 34
+					if enabled {
+						sampleX = 364 - 54 + 10
 					}
-					reference := captureClient(t, w.control(idClaude), 364, 44)
-					for _, id := range []int{idCodex, idCopilot} {
-						if id == idCopilot && !enabled {
-							continue
-						}
-						status := captureClient(t, w.control(id), 364, 44)
-						for y := 24; y < 44; y++ {
-							for x := 58; x < 254; x++ {
-								if status.NRGBAAt(x, y) != reference.NRGBAAt(x, y) {
-									t.Fatal("Bridge status text or typography differs", id, enabled, x, y)
-								}
-							}
+					for _, id := range []int{idClaude, idCodex, idCopilot, idWorkBuddy, idAntigravity} {
+						im := captureClient(t, w.control(id), 364, 44)
+						if got := im.NRGBAAt(sampleX, 22); got != want {
+							t.Fatal("toggle track does not reflect state", theme, id, enabled, got, want)
 						}
 					}
 				}
@@ -669,8 +663,9 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 	for id, want := range map[int]rect{
 		idSettings: {344, 8, 376, 40},
 		idCodex:    {18, 118, 382, 162}, idClaude: {18, 162, 382, 206},
-		idCopilot:   {18, 206, 382, 250},
-		idWorkBuddy: {18, 250, 382, 294},
+		idCopilot:     {18, 206, 382, 250},
+		idWorkBuddy:   {18, 250, 382, 294},
+		idAntigravity: {18, 294, 382, 338},
 		idStartup:   {16, 64, 384, 96}, idTray: {16, 100, 384, 132},
 		idAppearanceLabel: {24, 147, 176, 165},
 		idSettingsBack:    {16, 16, 48, 48},

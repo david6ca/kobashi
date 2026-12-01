@@ -51,7 +51,7 @@ func themePalette(dark, high bool) palette {
 
 func (w *Window) loadArtwork() error {
 	w.artwork = map[string]image.Image{}
-	for name, data := range map[string][]byte{"github": assets.GitHub, "claude": assets.Claude, "codex": assets.Codex, "workbuddy": assets.WorkBuddy} {
+	for name, data := range map[string][]byte{"github": assets.GitHub, "claude": assets.Claude, "codex": assets.Codex, "workbuddy": assets.WorkBuddy, "antigravity": assets.Antigravity} {
 		im, err := png.Decode(bytes.NewReader(data))
 		if err != nil {
 			return fmt.Errorf("load %s artwork: %w", name, err)
@@ -87,7 +87,7 @@ func credits(value float64) string {
 func (w *Window) contentHeight() int {
 	switch w.view {
 	case "connected":
-		return 312
+		return 356
 	case "idle", "starting":
 		return 259
 	case "settings":
@@ -389,6 +389,20 @@ func (w *Window) paintWindow(dc uintptr) {
 		dc = proc("BeginPaint", w.Handle, uintptr(unsafe.Pointer(&ps)))
 		defer proc("EndPaint", w.Handle, uintptr(unsafe.Pointer(&ps)))
 	}
+	if w.view == "connected" && w.glassBottom() {
+		w.bufferedAlpha(dc, windowWidth, w.contentHeight(), func(_ painter, pix []byte, wPx, hPx int) {
+			headerPx := min(hPx, 100*w.dpi/96)
+			for y := 0; y < headerPx; y++ {
+				row := y * wPx * 4
+				for x := 0; x < wPx; x++ {
+					i := row + x*4
+					pix[i], pix[i+1], pix[i+2], pix[i+3] = 0, 0, 0, 255
+				}
+			}
+			// Bottom half (y >= headerPx) remains 0,0,0,0 so DWM Acrylic shows through.
+		})
+		return
+	}
 	w.buffered(dc, windowWidth, w.contentHeight(), func(p painter) {
 		c := w.palette
 		p.fill(0, 0, windowWidth, w.contentHeight(), c.background)
@@ -423,6 +437,96 @@ func (w *Window) buffered(dc uintptr, width, height int, draw func(painter)) {
 	gdi.NewProc("DeleteDC").Call(mem)
 }
 
+func (w *Window) bufferedAlpha(dc uintptr, width, height int, draw func(p painter, pix []byte, wPx, hPx int)) {
+	wPx, hPx := max(1, width*w.dpi/96), max(1, height*w.dpi/96)
+	mem, _, _ := gdi.NewProc("CreateCompatibleDC").Call(dc)
+	defer gdi.NewProc("DeleteDC").Call(mem)
+	header := struct {
+		Size                   uint32
+		Width, Height          int32
+		Planes, Bits           uint16
+		Compression, ImageSize uint32
+		X, Y                   int32
+		Used, Important        uint32
+	}{Size: 40, Width: int32(wPx), Height: -int32(hPx), Planes: 1, Bits: 32}
+	var ptr uintptr
+	bitmap, _, _ := gdi.NewProc("CreateDIBSection").Call(dc, uintptr(unsafe.Pointer(&header)), 0, uintptr(unsafe.Pointer(&ptr)), 0, 0)
+	if bitmap == 0 || ptr == 0 {
+		return
+	}
+	old, _, _ := gdi.NewProc("SelectObject").Call(mem, bitmap)
+	defer func() {
+		gdi.NewProc("SelectObject").Call(mem, old)
+		gdi.NewProc("DeleteObject").Call(bitmap)
+	}()
+	pix := unsafe.Slice((*byte)(unsafe.Pointer(ptr)), wPx*hPx*4)
+	clear(pix)
+	draw(painter{w, mem}, pix, wPx, hPx)
+	gdi.NewProc("GdiFlush").Call()
+	gdi.NewProc("BitBlt").Call(dc, 0, 0, uintptr(wPx), uintptr(hPx), mem, 0, 0, 0x00cc0020)
+}
+
+func (p painter) alphaText(dst []byte, wPx, hPx int, value string, x, y, width, height int, font uintptr, rgb uint32, flags uintptr) {
+	tx, ty := int(p.s(x)), int(p.s(y))
+	tw, th := max(1, int(p.s(width))), max(1, int(p.s(height)))
+	mem, _, _ := gdi.NewProc("CreateCompatibleDC").Call(p.dc)
+	defer gdi.NewProc("DeleteDC").Call(mem)
+	header := struct {
+		Size                   uint32
+		Width, Height          int32
+		Planes, Bits           uint16
+		Compression, ImageSize uint32
+		X, Y                   int32
+		Used, Important        uint32
+	}{Size: 40, Width: int32(tw), Height: -int32(th), Planes: 1, Bits: 32}
+	var ptr uintptr
+	bitmap, _, _ := gdi.NewProc("CreateDIBSection").Call(p.dc, uintptr(unsafe.Pointer(&header)), 0, uintptr(unsafe.Pointer(&ptr)), 0, 0)
+	if bitmap == 0 || ptr == 0 {
+		return
+	}
+	old, _, _ := gdi.NewProc("SelectObject").Call(mem, bitmap)
+	defer func() {
+		gdi.NewProc("SelectObject").Call(mem, old)
+		gdi.NewProc("DeleteObject").Call(bitmap)
+	}()
+	mask := unsafe.Slice((*byte)(unsafe.Pointer(ptr)), tw*th*4)
+	clear(mask)
+	gdi.NewProc("SelectObject").Call(mem, font)
+	gdi.NewProc("SetTextColor").Call(mem, 0xffffff)
+	gdi.NewProc("SetBkMode").Call(mem, 1)
+	if proc("SendMessageW", p.w.Handle, 0x129, 0, 0)&2 != 0 {
+		flags |= 0x100000
+	}
+	if p.w.locale() == "ar" {
+		flags |= 0x20000
+	}
+	r := rect{0, 0, int32(tw), int32(th)}
+	proc("DrawTextW", mem, uintptr(unsafe.Pointer(wide(value))), ^uintptr(0), uintptr(unsafe.Pointer(&r)), flags)
+	gdi.NewProc("GdiFlush").Call()
+	fgR, fgG, fgB := (rgb>>16)&0xff, (rgb>>8)&0xff, rgb&0xff
+	for row := 0; row < th && ty+row < hPx; row++ {
+		if ty+row < 0 {
+			continue
+		}
+		for col := 0; col < tw && tx+col < wPx; col++ {
+			if tx+col < 0 {
+				continue
+			}
+			si := (row*tw + col) * 4
+			a := (uint32(mask[si]) + uint32(mask[si+1]) + uint32(mask[si+2])) / 3
+			if a == 0 {
+				continue
+			}
+			di := ((ty+row)*wPx + (tx + col)) * 4
+			inv := 255 - a
+			dst[di] = byte((fgB*a + uint32(dst[di])*inv) / 255)
+			dst[di+1] = byte((fgG*a + uint32(dst[di+1])*inv) / 255)
+			dst[di+2] = byte((fgR*a + uint32(dst[di+2])*inv) / 255)
+			dst[di+3] = byte(a + (uint32(dst[di+3])*inv)/255)
+		}
+	}
+}
+
 func bridgeStatusText(id int, on, pending bool) string {
 	if pending {
 		return "Working..."
@@ -433,7 +537,71 @@ func bridgeStatusText(id int, on, pending bool) string {
 	return "Paused"
 }
 
+func (w *Window) paintClientRow(c control, dc uintptr) {
+	colors := w.palette
+	buffer := make([]uint16, proc("GetWindowTextLengthW", c.handle)+1)
+	proc("GetWindowTextW", c.handle, uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)))
+	title := syscall.UTF16ToString(buffer)
+	fg := colors.text
+	if proc("IsWindowEnabled", c.handle) == 0 {
+		fg = colors.muted
+	}
+	on := proc("SendMessageW", c.handle, 0xf0, 0, 0) == 1
+	track, knob := colors.toggle, 2
+	if on {
+		track, knob = colors.on, 22
+	}
+	drawChrome := func(p painter) {
+		p.round(10, 6, 32, 32, 8, colors.tile, colors.border)
+		if c.id == idClaude {
+			p.artwork("claude", 16, 12, 20, colors.tile, 0xd97757, true)
+		} else if c.id == idWorkBuddy {
+			p.artwork("workbuddy", 14, 10, 24, colors.tile, colors.text, false)
+		} else if c.id == idAntigravity {
+			p.artwork("antigravity", 14, 10, 24, colors.tile, colors.text, false)
+		} else if c.id == idCopilot {
+			p.artwork("github", 16, 12, 20, colors.tile, colors.accent, true)
+		} else {
+			p.artwork("codex", 14, 10, 24, colors.tile, colors.text, true)
+		}
+		p.round(c.w-54, 10, 44, 24, 12, track, colors.border)
+		p.round(c.w-54+knob, 13, 18, 18, 9, colors.knob, colors.knob)
+		if proc("GetFocus") == c.handle && proc("SendMessageW", w.Handle, 0x129, 0, 0)&1 == 0 {
+			r := rect{int32(p.s(c.w - 59)), int32(p.s(6)), int32(p.s(c.w - 7)), int32(p.s(38))}
+			gdi.NewProc("SetTextColor").Call(p.dc, colorRef(colors.accent))
+			gdi.NewProc("SetBkColor").Call(p.dc, colorRef(colors.panel))
+			proc("DrawFocusRect", p.dc, uintptr(unsafe.Pointer(&r)))
+		}
+	}
+	if w.glassBottom() {
+		const sentinel uint32 = 0x030201
+		w.bufferedAlpha(dc, c.w, c.h, func(p painter, pix []byte, wPx, hPx int) {
+			p.fill(0, 0, c.w, c.h, sentinel)
+			drawChrome(p)
+			gdi.NewProc("GdiFlush").Call()
+			for i := 0; i < len(pix); i += 4 {
+				if pix[i] == 0x01 && pix[i+1] == 0x02 && pix[i+2] == 0x03 {
+					pix[i], pix[i+1], pix[i+2], pix[i+3] = 0, 0, 0, 0
+				} else {
+					pix[i+3] = 255
+				}
+			}
+			p.alphaText(pix, wPx, hPx, title, 54, 0, 180, c.h, w.small, fg, 0x24)
+		})
+		return
+	}
+	w.buffered(dc, c.w, c.h, func(p painter) {
+		p.fill(0, 0, c.w, c.h, colors.panel)
+		drawChrome(p)
+		p.text(title, 54, 0, 180, c.h, w.small, fg, 0x24)
+	})
+}
+
 func (w *Window) paintControl(c control, dc uintptr) {
+	if c.id == idClaude || c.id == idCodex || c.id == idCopilot || c.id == idWorkBuddy || c.id == idAntigravity {
+		w.paintClientRow(c, dc)
+		return
+	}
 	w.buffered(dc, c.w, c.h, func(p painter) {
 		colors := w.palette
 		bg := colors.background
@@ -445,9 +613,6 @@ func (w *Window) paintControl(c control, dc uintptr) {
 		}
 		if w.view == "device" && (c.view == "device" || c.id == 12) {
 			bg = colors.input
-		}
-		if c.id == idClaude || c.id == idCodex || c.id == idCopilot || c.id == idWorkBuddy {
-			bg = colors.panel
 		}
 		p.fill(0, 0, c.w, c.h, bg)
 		buffer := make([]uint16, proc("GetWindowTextLengthW", c.handle)+1)
@@ -514,31 +679,6 @@ func (w *Window) paintControl(c control, dc uintptr) {
 			p.text(title, 0, 0, c.w, c.h, w.heading, fg, 0x824)
 		case idAppearanceLabel, idLanguageLabel:
 			p.text(title, 0, 0, c.w, c.h, w.font, fg, 0x24)
-		case idClaude, idCodex, idCopilot, idWorkBuddy:
-			p.round(10, 6, 32, 32, 8, colors.tile, colors.border)
-			if c.id == idClaude {
-				p.artwork("claude", 16, 12, 20, colors.tile, 0xd97757, true)
-			} else if c.id == idWorkBuddy {
-				p.artwork("workbuddy", 14, 10, 24, colors.tile, colors.text, false)
-			} else if c.id == idCopilot {
-				p.artwork("github", 16, 12, 20, colors.tile, colors.accent, true)
-			} else {
-				p.artwork("codex", 14, 10, 24, colors.tile, colors.text, true)
-			}
-			p.text(title, 54, 2, 180, 18, w.small, fg, 0x24)
-			on := proc("SendMessageW", c.handle, 0xf0, 0, 0) == 1
-			word, dot := bridgeStatusText(c.id, on, w.pendingBridge == c.id), colors.disconnected
-			if on {
-				dot = colors.connected
-			}
-			p.round(58, 23, 8, 8, 4, dot, dot)
-			p.text(w.tr(word), 74, 18, 180, 18, w.small, dot, 0x824)
-			track, knob := colors.toggle, 2
-			if on {
-				track, knob = colors.on, 22
-			}
-			p.round(c.w-54, 10, 44, 24, 12, track, colors.border)
-			p.round(c.w-54+knob, 13, 18, 18, 9, colors.knob, colors.knob)
 		case idStartup, idTray:
 			p.text(title, 8, 4, c.w-48, 24, w.small, fg, 0x24)
 			fill, border := colors.button, colors.muted
@@ -630,7 +770,7 @@ func (w *Window) paintControl(c control, dc uintptr) {
 			x, y, right, bottom := 2, 2, c.w-2, c.h-2
 			if c.id == idStartup || c.id == idTray {
 				x, y, right, bottom = c.w-32, 2, c.w-4, 30
-			} else if c.id == idClaude || c.id == idCodex || c.id == idCopilot || c.id == idWorkBuddy {
+			} else if c.id == idClaude || c.id == idCodex || c.id == idCopilot || c.id == idWorkBuddy || c.id == idAntigravity {
 				x, y, right, bottom = c.w-59, 6, c.w-7, 38
 			}
 			r := rect{int32(p.s(x)), int32(p.s(y)), int32(p.s(right)), int32(p.s(bottom))}

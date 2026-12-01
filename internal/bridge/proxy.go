@@ -30,13 +30,13 @@ func (a *App) copilotApp(w http.ResponseWriter, r *http.Request) {
 	}
 	a.openAIFor(w, r, copilotClient)
 }
-
 type inferenceClient string
 
 const (
-	codexClient     inferenceClient = "Codex"
-	copilotClient   inferenceClient = "Copilot"
-	workBuddyClient inferenceClient = "WorkBuddy"
+	codexClient       inferenceClient = "Codex"
+	copilotClient     inferenceClient = "Copilot"
+	workBuddyClient   inferenceClient = "WorkBuddy"
+	antigravityClient inferenceClient = "Google Antigravity"
 )
 
 // Each adapter handles both the request and its response; a native route forwards both.
@@ -54,7 +54,7 @@ func (client inferenceClient) adapterFor(model object) protocolAdapter {
 		if chatOnly(model) {
 			return responsesViaChat
 		}
-	case workBuddyClient:
+	case workBuddyClient, antigravityClient:
 		if !contains(stringsOf(model["supported_endpoints"]), "/chat/completions") {
 			return chatViaResponses
 		}
@@ -75,6 +75,8 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 		enabled = state.Copilot
 	case workBuddyClient:
 		enabled = state.WorkBuddy
+	case antigravityClient:
+		enabled = state.Antigravity
 	}
 	if client != codexClient {
 		if !((r.Method == "GET" && r.URL.Path == "/v1/models") ||
@@ -88,6 +90,9 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 		return
 	}
 	if client == workBuddyClient && !a.prepareWorkBuddyRequest(w, r, state) {
+		return
+	}
+	if client == antigravityClient && !a.prepareAntigravityRequest(w, r, state) {
 		return
 	}
 	if state.LocalModel != "" {
