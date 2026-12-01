@@ -570,7 +570,8 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 		}
 		surface := rgb(w.palette.panel)
 		if w.glassBottom() {
-			surface = rgb(0)
+			tb, tg, tr, _ := w.glassTint()
+			surface = color.NRGBA{R: tr, G: tg, B: tb, A: 255}
 		}
 		for _, y := range []int{100, 140, 162, 184, 206, 228, 250, 272, 294, 316, 355} {
 			if pixel(0, y) != surface || pixel(399, y) != surface ||

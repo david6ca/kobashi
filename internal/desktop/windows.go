@@ -157,8 +157,7 @@ type Window struct {
 	dark                                                                                       bool
 	highContrast                                                                               bool
 	glassActive                                                                                bool
-	glassDark                                                                                  bool
-	glassSysTrans                                                                              bool
+	glassWidthPx, glassHeaderPx, glassHeightPx                                                 int32
 	foreground, background                                                                     uintptr
 	palette                                                                                    palette
 	artwork                                                                                    map[string]image.Image
@@ -1104,72 +1103,34 @@ func (w *Window) applyBackdrop() {
 		return
 	}
 	wantGlass := w.glassBottom()
-	sysTrans := systemTransparency()
-	if w.glassActive == wantGlass && w.glassDark == w.dark && w.glassSysTrans == sysTrans {
+	var wPx, headerPx, hPx int32
+	if wantGlass {
+		wPx = int32(windowWidth * w.dpi / 96)
+		headerPx = int32(100 * w.dpi / 96)
+		hPx = int32(w.contentHeight() * w.dpi / 96)
+	}
+	if w.glassActive == wantGlass && w.glassWidthPx == wPx && w.glassHeaderPx == headerPx && w.glassHeightPx == hPx {
 		return
 	}
-	w.glassActive, w.glassDark, w.glassSysTrans = wantGlass, w.dark, sysTrans
+	w.glassActive, w.glassWidthPx, w.glassHeaderPx, w.glassHeightPx = wantGlass, wPx, headerPx, hPx
 	dwm := syscall.NewLazyDLL("dwmapi.dll")
-	type dwmMargins struct {
-		Left, Right, Top, Bottom int32
-	}
-	type accentPolicy struct {
-		AccentState   uint32
-		AccentFlags   uint32
-		GradientColor uint32
-		AnimationId   uint32
-	}
-	type winCompAttrData struct {
-		Attribute uint32
-		Data      uintptr
-		Size      uintptr
-	}
-	swca := user.NewProc("SetWindowCompositionAttribute")
-	setAccent := func(state, flags, color uint32) {
-		if swca.Find() != nil {
-			return
-		}
-		policy := accentPolicy{AccentState: state, AccentFlags: flags, GradientColor: color}
-		data := winCompAttrData{Attribute: 19, Data: uintptr(unsafe.Pointer(&policy)), Size: unsafe.Sizeof(policy)}
-		swca.Call(w.Handle, uintptr(unsafe.Pointer(&data)))
+	type dwmBlurBehind struct {
+		Flags           uint32
+		Enable          int32
+		RgnBlur         uintptr
+		TransitionOnMax int32
 	}
 	if !wantGlass {
-		backdrop := int32(1) // DWMSBT_NONE
-		margins := dwmMargins{}
-		setAccent(0, 0, 0)
-		dwm.NewProc("DwmSetWindowAttribute").Call(w.Handle, 38, uintptr(unsafe.Pointer(&backdrop)), 4)
-		dwm.NewProc("DwmExtendFrameIntoClientArea").Call(w.Handle, uintptr(unsafe.Pointer(&margins)))
+		bb := dwmBlurBehind{Flags: 1, Enable: 0}
+		dwm.NewProc("DwmEnableBlurBehindWindow").Call(w.Handle, uintptr(unsafe.Pointer(&bb)))
 		return
 	}
-	margins := dwmMargins{-1, -1, -1, -1}
-	dwm.NewProc("DwmExtendFrameIntoClientArea").Call(w.Handle, uintptr(unsafe.Pointer(&margins)))
-	if sysTrans {
-		setAccent(0, 0, 0)
-		backdrop := int32(3) // DWMSBT_TRANSIENTWINDOW (Acrylic)
-		dwm.NewProc("DwmSetWindowAttribute").Call(w.Handle, 38, uintptr(unsafe.Pointer(&backdrop)), 4)
-	} else {
-		backdrop := int32(1) // DWMSBT_NONE
-		dwm.NewProc("DwmSetWindowAttribute").Call(w.Handle, 38, uintptr(unsafe.Pointer(&backdrop)), 4)
-		// ABGR tint for translucent glass even when Windows Transparency effects are off.
-		tint := uint32(0xc8fbfcff) // light semi-transparent tint
-		if w.dark {
-			tint = 0xba201a26 // dark semi-transparent tint matching palette.panel (0x261a20)
-		}
-		setAccent(2, 2, tint) // ACCENT_ENABLE_TRANSPARENTGRADIENT
+	rgn, _, _ := gdi.NewProc("CreateRectRgn").Call(0, uintptr(headerPx), uintptr(wPx), uintptr(hPx))
+	bb := dwmBlurBehind{Flags: 3, Enable: 1, RgnBlur: rgn}
+	dwm.NewProc("DwmEnableBlurBehindWindow").Call(w.Handle, uintptr(unsafe.Pointer(&bb)))
+	if rgn != 0 {
+		gdi.NewProc("DeleteObject").Call(rgn)
 	}
-}
-func systemTransparency() bool {
-	adv := syscall.NewLazyDLL("advapi32.dll")
-	var key uintptr
-	code, _, _ := adv.NewProc("RegOpenKeyExW").Call(0x80000001, uintptr(unsafe.Pointer(wide(`Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`))), 0, 0x20019, uintptr(unsafe.Pointer(&key)))
-	if code != 0 {
-		return true
-	}
-	defer adv.NewProc("RegCloseKey").Call(key)
-	var value uint32 = 1
-	size := uint32(4)
-	code, _, _ = adv.NewProc("RegQueryValueExW").Call(key, uintptr(unsafe.Pointer(wide("EnableTransparency"))), 0, 0, uintptr(unsafe.Pointer(&value)), uintptr(unsafe.Pointer(&size)))
-	return code != 0 || value != 0
 }
 func systemDark() bool {
 	adv := syscall.NewLazyDLL("advapi32.dll")

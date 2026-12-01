@@ -383,6 +383,18 @@ func (p painter) artwork(name string, x, y, size int, bg, tint uint32, mask bool
 		uintptr(unsafe.Pointer(&data[0])), uintptr(unsafe.Pointer(&header)), 0, 0xcc0020)
 }
 
+func (w *Window) glassTint() (b, g, r, a byte) {
+	a = 190
+	if w.dark {
+		a = 170
+	}
+	c := w.palette.panel
+	r = byte(((c >> 16) & 0xff) * uint32(a) / 255)
+	g = byte(((c >> 8) & 0xff) * uint32(a) / 255)
+	b = byte((c & 0xff) * uint32(a) / 255)
+	return b, g, r, a
+}
+
 func (w *Window) paintWindow(dc uintptr) {
 	var ps paintStruct
 	if dc == 0 {
@@ -390,16 +402,23 @@ func (w *Window) paintWindow(dc uintptr) {
 		defer proc("EndPaint", w.Handle, uintptr(unsafe.Pointer(&ps)))
 	}
 	if w.view == "connected" && w.glassBottom() {
+		tb, tg, tr, ta := w.glassTint()
 		w.bufferedAlpha(dc, windowWidth, w.contentHeight(), func(_ painter, pix []byte, wPx, hPx int) {
 			headerPx := min(hPx, 100*w.dpi/96)
-			for y := 0; y < headerPx; y++ {
+			for y := 0; y < hPx; y++ {
 				row := y * wPx * 4
-				for x := 0; x < wPx; x++ {
-					i := row + x*4
-					pix[i], pix[i+1], pix[i+2], pix[i+3] = 0, 0, 0, 255
+				if y < headerPx {
+					for x := 0; x < wPx; x++ {
+						i := row + x*4
+						pix[i], pix[i+1], pix[i+2], pix[i+3] = 0, 0, 0, 255
+					}
+				} else {
+					for x := 0; x < wPx; x++ {
+						i := row + x*4
+						pix[i], pix[i+1], pix[i+2], pix[i+3] = tb, tg, tr, ta
+					}
 				}
 			}
-			// Bottom half (y >= headerPx) remains 0,0,0,0 so DWM Acrylic shows through.
 		})
 		return
 	}
@@ -427,16 +446,6 @@ func (w *Window) paintWindow(dc uintptr) {
 }
 
 func (w *Window) buffered(dc uintptr, width, height int, draw func(painter)) {
-	if w.glassBottom() {
-		w.bufferedAlpha(dc, width, height, func(p painter, pix []byte, _, _ int) {
-			draw(p)
-			gdi.NewProc("GdiFlush").Call()
-			for i := 3; i < len(pix); i += 4 {
-				pix[i] = 255
-			}
-		})
-		return
-	}
 	mem, _, _ := gdi.NewProc("CreateCompatibleDC").Call(dc)
 	bitmap, _, _ := gdi.NewProc("CreateCompatibleBitmap").Call(dc, uintptr(width*w.dpi/96), uintptr(height*w.dpi/96))
 	old, _, _ := gdi.NewProc("SelectObject").Call(mem, bitmap)
@@ -585,13 +594,14 @@ func (w *Window) paintClientRow(c control, dc uintptr) {
 	}
 	if w.glassBottom() {
 		const sentinel uint32 = 0x030201
+		tb, tg, tr, ta := w.glassTint()
 		w.bufferedAlpha(dc, c.w, c.h, func(p painter, pix []byte, wPx, hPx int) {
 			p.fill(0, 0, c.w, c.h, sentinel)
 			drawChrome(p)
 			gdi.NewProc("GdiFlush").Call()
 			for i := 0; i < len(pix); i += 4 {
 				if pix[i] == 0x01 && pix[i+1] == 0x02 && pix[i+2] == 0x03 {
-					pix[i], pix[i+1], pix[i+2], pix[i+3] = 0, 0, 0, 0
+					pix[i], pix[i+1], pix[i+2], pix[i+3] = tb, tg, tr, ta
 				} else {
 					pix[i+3] = 255
 				}
