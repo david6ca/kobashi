@@ -107,7 +107,7 @@ func TestExistingBehaviorParity(t *testing.T) {
 					source = []byte(s)
 				}
 				result = managedAuth(source)
-			case "selectCopilotOpenAIModels":
+			case "selectCopilotResponsesModels":
 				result = selectModels(objectList(arg(0), "data"))
 			case "getCopilotReasoningEfforts":
 				result = efforts(obj(arg(0)))

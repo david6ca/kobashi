@@ -492,7 +492,9 @@ saved for the **next full Codex launch**; `/v1/models` reflects them as checks
 finish. If Codex was already open during first setup, fully quit and reopen it
 after preparation. ModelBridge never restarts the client or interrupts a live turn.
 
-New models are checked with a small, real streaming tool-call request
+Copilot chat models from any vendor are eligible if they advertise streaming
+and tool calls over Responses or Chat Completions. ModelBridge prefers Responses when both are available. For chat-only models such as Gemini, it translates Codex messages, tool calls and results to Chat Completions and streams Responses events back to Codex. New models are checked
+with a small, real streaming tool-call request
 before being published to the directory or `/v1/models`. HTTP 200 alone is
 insufficient: the check must finish successfully with a valid tool call. There is
 no model-name allowlist, compatibility exception list, or silent model substitution.

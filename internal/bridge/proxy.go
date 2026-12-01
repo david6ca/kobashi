@@ -163,10 +163,26 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, copilotApp, work
 			path += "?" + r.URL.RawQuery
 		}
 	}
+	viaChat := false
+	if !copilotApp && requestBody != nil {
+		a.models.mu.Lock()
+		viaChat = chatOnly(a.models.latest[metadata.Model].Model)
+		a.models.mu.Unlock()
+	}
+	if viaChat && r.URL.Path != "/v1/responses" {
+		respond(w, 400, object{"error": object{"message": "This model does not support remote compaction"}})
+		return
+	}
 	authRetried := false
 	historyRetried := false
 	for attempt := 0; attempt < 4; attempt++ {
-		response, err := a.copilotWithRetry(r.Context(), r.Method, path, body, &authRetried)
+		var response *http.Response
+		var err error
+		if viaChat {
+			response, err = a.codexChat(r.Context(), requestBody, &authRetried)
+		} else {
+			response, err = a.copilotWithRetry(r.Context(), r.Method, path, body, &authRetried)
+		}
 		if err != nil {
 			respond(w, 502, object{"error": err.Error()})
 			return

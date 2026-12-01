@@ -474,16 +474,17 @@ func TestModelMetadataAndAccountCache(t *testing.T) {
 	if modelLess(str(model["id"]), "gpt-6.1-sol") {
 		t.Fatal("variant date treated as a model version")
 	}
-	model["vendor"] = "NotOpenAI"
-	if len(selectModels([]object{model})) != 0 {
-		t.Fatal("unrelated vendor accepted")
-	}
-	model["vendor"] = "OpenAI"
+	model = compatibleModel("grok-4.7")
+	model["vendor"] = "xAI"
 	model["kobashi_verified"] = object{"native": nil, "constraints": object{"text.verbosity": nil, "reasoning.summary": []any{"concise"}}}
 	catalog := buildCatalog(nil, []object{model})
-	record := obj(arr(catalog["models"])[0])
-	if record["support_verbosity"] != false || record["default_reasoning_summary"] != "concise" {
-		t.Fatal("JSON constraints ignored", record)
+	entries := arr(catalog["models"])
+	if len(entries) != 1 {
+		t.Fatal("compatible third-party model is missing from the Codex catalog", entries)
+	}
+	record := obj(entries[0])
+	if record["slug"] != "grok-4.7" || record["support_verbosity"] != false || record["default_reasoning_summary"] != "concise" {
+		t.Fatal("model ID or verified constraints were lost", record)
 	}
 	a.models.setAccount("a")
 	a.models.mu.Lock()

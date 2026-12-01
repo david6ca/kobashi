@@ -76,22 +76,16 @@ func digest(v any) string {
 }
 
 var internalModelPattern = regexp.MustCompile(`(?i)\binternal(?:\s+only)?\b`)
-var openAIIDPattern = regexp.MustCompile(`(?i)^(?:gpt(?:-|$)|o\d+(?:-|$))`)
 var versionPattern = regexp.MustCompile(`\d+`)
 var gptVersionPattern = regexp.MustCompile(`(?i)^gpt-(\d+)(?:[.-](\d+))?(?:[.-](\d+))?`)
 var oVersionPattern = regexp.MustCompile(`(?i)^o(\d+)(?:[.-](\d+))?`)
-var openAIVendorPattern = regexp.MustCompile(`(?i)\bopenai\b`)
 
 func selectModels(models []object) []object {
 	seen := map[string]bool{}
 	out := []object{}
 	for _, m := range models {
 		id := strings.TrimSpace(str(m["id"]))
-		vendor := strings.ToLower(str(m["vendor"]))
 		if id == "" || seen[id] || internalModelPattern.MatchString(id+" "+str(m["name"])+" "+str(m["description"])) {
-			continue
-		}
-		if !openAIVendorPattern.MatchString(vendor) && !(vendor == "" && openAIIDPattern.MatchString(id)) {
 			continue
 		}
 		if picker, ok := m["model_picker_enabled"]; ok && picker != true {
@@ -100,7 +94,7 @@ func selectModels(models []object) []object {
 		if policy := strings.ToLower(str(nested(m, "policy", "state"))); policy != "" && policy != "enabled" {
 			continue
 		}
-		if !contains(stringsOf(m["supported_endpoints"]), "/responses") || nested(m, "capabilities", "type") != "chat" ||
+		if (!contains(stringsOf(m["supported_endpoints"]), "/responses") && !chatOnly(m)) || nested(m, "capabilities", "type") != "chat" ||
 			nested(m, "capabilities", "supports", "streaming") != true || nested(m, "capabilities", "supports", "tool_calls") != true {
 			continue
 		}
@@ -654,7 +648,13 @@ func (a *App) probe(ctx context.Context, entry modelEntry) modelRecord {
 	authRetried := false
 	for attempt := 0; attempt < 4; attempt++ {
 		bounded, cancel := context.WithTimeout(ctx, 45*time.Second)
-		response, err := a.copilotWithRetry(bounded, "POST", "/v1/responses", jsonBytes(body), &authRetried)
+		var response *http.Response
+		var err error
+		if chatOnly(entry.Model) {
+			response, err = a.codexChat(bounded, body, &authRetried)
+		} else {
+			response, err = a.copilotWithRetry(bounded, "POST", "/v1/responses", jsonBytes(body), &authRetried)
+		}
 		var data []byte
 		if err == nil {
 			data, err = readResponse(response, 512<<10)
@@ -1071,6 +1071,14 @@ func buildCatalog(bundled, models []object) object {
 					}
 				}
 			}
+		}
+		if chatOnly(model) {
+			record["supports_search_tool"] = false
+			record["use_responses_lite"] = false
+			record["support_verbosity"] = false
+			record["multi_agent_version"] = "v1"
+			record["additional_speed_tiers"] = []any{}
+			record["service_tiers"] = []any{}
 		}
 		out = append(out, record)
 	}

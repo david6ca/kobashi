@@ -310,7 +310,7 @@
     "expected": "model_provider = \"kobashi\"\n\n[model_providers.kobashi]\nname = \"User provider\"\nbase_url = \"https://example.test/v1\"\n"
   },
   {
-    "operation": "selectCopilotOpenAIModels",
+    "operation": "selectCopilotResponsesModels",
     "args": [
       {
         "data": [
@@ -762,6 +762,35 @@
     ],
     "expected": [
       {
+        "id": "gpt-7-chat-only",
+        "name": "gpt-7-chat-only",
+        "vendor": "OpenAI",
+        "version": "gpt-7-chat-only",
+        "model_picker_enabled": true,
+        "supported_endpoints": [
+          "/chat/completions"
+        ],
+        "policy": {
+          "state": "enabled"
+        },
+        "capabilities": {
+          "type": "chat",
+          "limits": {
+            "max_context_window_tokens": 400000,
+            "max_prompt_tokens": 272000
+          },
+          "supports": {
+            "streaming": true,
+            "tool_calls": true,
+            "reasoning_effort": [
+              "low",
+              "medium",
+              "high"
+            ]
+          }
+        }
+      },
+      {
         "id": "gpt-6-astra",
         "name": "GPT-6 Astra",
         "vendor": "OpenAI",
@@ -826,6 +855,36 @@
         "name": "gpt-5-mini",
         "vendor": "Azure OpenAI",
         "version": "gpt-5-mini",
+        "model_picker_enabled": true,
+        "supported_endpoints": [
+          "/responses",
+          "ws:/responses"
+        ],
+        "policy": {
+          "state": "enabled"
+        },
+        "capabilities": {
+          "type": "chat",
+          "limits": {
+            "max_context_window_tokens": 400000,
+            "max_prompt_tokens": 272000
+          },
+          "supports": {
+            "streaming": true,
+            "tool_calls": true,
+            "reasoning_effort": [
+              "low",
+              "medium",
+              "high"
+            ]
+          }
+        }
+      },
+      {
+        "id": "gemini-4-pro",
+        "name": "gemini-4-pro",
+        "vendor": "Google",
+        "version": "gemini-4-pro",
         "model_picker_enabled": true,
         "supported_endpoints": [
           "/responses",
@@ -1635,7 +1694,48 @@
       }
     ],
     "expected": {
-      "models": []
+      "models": [
+        {
+          "additional_speed_tiers": [],
+          "availability_nux": null,
+          "base_instructions": "Bundled instructions for gpt-6-astra",
+          "context_window": 272000,
+          "default_reasoning_level": "medium",
+          "description": "gpt-6-astra bundled description",
+          "display_name": "gpt-6-astra",
+          "experimental_supported_tools": [],
+          "max_context_window": 272000,
+          "multi_agent_version": "v1",
+          "priority": 1,
+          "service_tiers": [],
+          "shell_type": "unified_exec",
+          "slug": "gpt-6-astra",
+          "support_verbosity": false,
+          "supported_in_api": true,
+          "supported_reasoning_levels": [
+            {
+              "description": "Bundled low",
+              "effort": "low"
+            },
+            {
+              "description": "Bundled medium",
+              "effort": "medium"
+            },
+            {
+              "description": "Greater reasoning depth for complex problems",
+              "effort": "high"
+            }
+          ],
+          "supports_search_tool": false,
+          "truncation_policy": {
+            "limit": 12345,
+            "mode": "tokens"
+          },
+          "upgrade": null,
+          "use_responses_lite": false,
+          "visibility": "list"
+        }
+      ]
     }
   },
   {
