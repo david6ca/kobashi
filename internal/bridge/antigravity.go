@@ -625,10 +625,75 @@ func (a *App) prepareAntigravityRequest(w http.ResponseWriter, r *http.Request, 
 	if effort != "" {
 		body["reasoning_effort"] = effort
 	}
+	normalizeAntigravityToolSchemas(body)
 	if s.LocalModel == "" && !contains(stringsOf(chosen["supported_endpoints"]), "/chat/completions") {
 		a.workBuddyResponses(w, r, body, requested)
 		return false
 	}
 	r.Body = io.NopCloser(bytes.NewReader(jsonBytes(body)))
 	return true
+}
+
+func normalizeAntigravityToolSchemas(body object) {
+	for _, item := range arr(body["tools"]) {
+		tool := obj(item)
+		if tool == nil {
+			continue
+		}
+		fn := obj(tool["function"])
+		if fn == nil {
+			continue
+		}
+		params := obj(fn["parameters"])
+		if params == nil {
+			continue
+		}
+		if str(params["type"]) == "" {
+			params["type"] = "object"
+		}
+		normalizeAntigravitySchema(params, true)
+	}
+}
+
+func normalizeAntigravitySchema(schema object, topLevel bool) {
+	if schema == nil {
+		return
+	}
+	if kind := str(schema["type"]); kind != "" {
+		if lower := strings.ToLower(kind); lower != kind {
+			schema["type"] = lower
+		}
+	}
+	switch str(schema["type"]) {
+	case "object":
+		props := obj(schema["properties"])
+		if props == nil {
+			if _, hasProps := schema["properties"]; topLevel || hasProps {
+				props = object{}
+				schema["properties"] = props
+			}
+		}
+		for _, value := range props {
+			normalizeAntigravitySchema(obj(value), false)
+		}
+	case "array":
+		if items := obj(schema["items"]); items != nil {
+			normalizeAntigravitySchema(items, false)
+		} else if schema["items"] == nil {
+			schema["items"] = object{}
+		}
+	}
+	if additional := obj(schema["additionalProperties"]); additional != nil {
+		normalizeAntigravitySchema(additional, false)
+	}
+	for _, key := range []string{"anyOf", "oneOf", "allOf"} {
+		for _, branch := range arr(schema[key]) {
+			normalizeAntigravitySchema(obj(branch), false)
+		}
+	}
+	for _, key := range []string{"$defs", "definitions"} {
+		for _, def := range obj(schema[key]) {
+			normalizeAntigravitySchema(obj(def), false)
+		}
+	}
 }

@@ -532,3 +532,58 @@ func TestAntigravityPlaceholderLimitPreservesAllFamilies(t *testing.T) {
 		}
 	}
 }
+
+func TestAntigravityNormalizesToolSchemas(t *testing.T) {
+	var seen object
+	models := antigravityModels()
+	app, _ := antigravityTestApp(t, models, func(r *http.Request) (*http.Response, error) {
+		var err error
+		seen, err = readObject(r.Body, 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return response(200, object{
+			"id": "chatcmpl-1", "object": "chat.completion", "model": "gpt-5.4",
+			"choices": []any{object{"index": 0, "message": object{"role": "assistant", "content": "ok"}, "finish_reason": "stop"}},
+		}), nil
+	})
+	app.state.Antigravity = true
+	auth := map[string]string{"Authorization": "Bearer PROXY_MANAGED"}
+	payload := object{
+		"model":    "modelbridge/gpt-5.4/reasoning/medium",
+		"messages": []any{object{"role": "user", "content": "hi"}},
+		"tools": []any{
+			object{"type": "function", "function": object{"name": "empty_params", "parameters": object{}}},
+			object{"type": "function", "function": object{"name": "obj_only", "parameters": object{"type": "object"}}},
+			object{"type": "function", "function": object{"name": "null_props", "parameters": object{"type": "OBJECT", "properties": nil}}},
+			object{"type": "function", "function": object{
+				"name": "nested_arr",
+				"parameters": object{
+					"type": "OBJECT",
+					"properties": object{
+						"items_list": object{"type": "ARRAY"},
+					},
+				},
+			}},
+		},
+	}
+	rec := antigravityCall(app, "POST", "/v1/chat/completions", jsonBytes(payload), auth)
+	if rec.Code != 200 {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	tools := arr(seen["tools"])
+	if len(tools) != 4 {
+		t.Fatalf("expected 4 tools, got %d", len(tools))
+	}
+	for i := 0; i < 3; i++ {
+		params := obj(nested(tools[i], "function", "parameters"))
+		if str(params["type"]) != "object" || obj(params["properties"]) == nil {
+			t.Fatalf("tool %d parameters not normalized: %#v", i, params)
+		}
+	}
+	arrProp := obj(nested(tools[3], "function", "parameters", "properties", "items_list"))
+	if str(arrProp["type"]) != "array" || obj(arrProp["items"]) == nil {
+		t.Fatalf("nested array schema not normalized: %#v", arrProp)
+	}
+}
+
