@@ -236,7 +236,7 @@
 ### Google Antigravity
 
 - 主屏在 WorkBuddy 下方增加 Google Antigravity 独立开关，沿用 Working... / Active / Paused。
-- 开启后自动同步当前账号可用基础模型（上限 32 个，并确保 `maxOutputTokens < maxTokens`）到 `~/.antigravity/settings.json` 与 `~/.gemini/config/config.json`，配置 `wireProtocol: "openai"`。
-- 支持推理级别的模型以 Antigravity 原生分组后缀（`(Low)`、`(Medium)`、`(High)`、`(XHigh)`、`(Max)`）导出选项，不重复导出裸模型名或无法分组的后缀，使每个模型在 Antigravity 选择器中折叠为单行子菜单且不占用基础模型名额；配置与 `/models` 返回一致，默认选中 `medium`（若支持）。请求时精确映射到上游模型与 `reasoning_effort`（Responses-only 转换为 `reasoning.effort`），并继续兼容历史裸模型 ID；不支持或已失效的选择明确报错，不回退。
+- 开启后自动同步当前账号可用模型到 `~/.antigravity/settings.json` 与 `~/.gemini/config/config.json`（确保 `maxOutputTokens < maxTokens`，配置 `wireProtocol: "openai"`），并严格控制在 Antigravity 的 32 条自定义模型槽位上限内。
+- 支持推理级别的模型以 Antigravity 原生分组后缀（`(Low)`、`(Medium)`、`(High)`、`(XHigh)`、`(Max)`）导出选项，显示顺序固定为最新 `gemini`、`grok`、`astra`、`sol`、`terra`、`luna` 优先，其余模型随后，并按此顺序优先分配 32 条槽位内的推理档位，保证每个基础模型（最多 32 个）均保留在列表中；配置与 `/models` 返回一致，默认选中首位模型的 `medium`（若支持）。请求时精确映射到上游模型与 `reasoning_effort`（Responses-only 转换为 `reasoning.effort`），并继续兼容历史裸模型 ID 与所有该模型支持的推理档位；不支持或已失效的选择明确报错，不回退。
 - 独立 loopback endpoint 为 `127.0.0.1:18927`（兼容 `/models`、`/v1/models`、`/chat/completions`、`/v1/chat/completions`），自动以 `200 {}` 应答 `POST /v1beta:*` telemetry 请求，并对 Responses-only 模型做透明协议转换。
 - 关闭、断开或退出时仅恢复受管理的 `gateway` 与 `models` 字段，保留其他用户配置；开关偏好持久化。

@@ -450,3 +450,85 @@ func TestAntigravityReasoningUpgradePreservesOriginalConfig(t *testing.T) {
 		t.Fatalf("upgrade lost original config: %#v error=%v", doc.root, err)
 	}
 }
+
+func TestAntigravityPlaceholderLimitPreservesAllFamilies(t *testing.T) {
+	makeModel := func(id, name, vendor string, levels ...any) object {
+		return object{
+			"id":                  id,
+			"name":                name,
+			"vendor":              vendor,
+			"supported_endpoints": []any{"/chat/completions"},
+			"policy":              object{"state": "enabled"},
+			"capabilities": object{
+				"type":     "chat",
+				"supports": object{"tool_calls": true, "streaming": true, "reasoning_effort": levels},
+			},
+		}
+	}
+	five := []any{"low", "medium", "high", "xhigh", "max"}
+	four := []any{"low", "medium", "high", "xhigh"}
+	models := []object{
+		makeModel("gpt-6.2-astra", "GPT-6.2 Astra", "OpenAI", five...),
+		makeModel("gpt-6.2-sol", "GPT-6.2 Sol", "OpenAI", five...),
+		makeModel("gpt-6.1-sol", "GPT-6.1 Sol", "OpenAI", five...),
+		makeModel("gpt-6.1-terra", "GPT-6.1 Terra", "OpenAI", five...),
+		makeModel("gpt-6-astra", "GPT-6 Astra", "OpenAI", five...),
+		makeModel("gpt-6-sol", "GPT-6 Sol", "OpenAI", five...),
+		makeModel("gpt-6-luna", "GPT-6 Luna", "OpenAI", five...),
+		makeModel("gpt-5.6-sol", "GPT-5.6 Sol", "OpenAI", five...),
+		makeModel("gpt-5.6-luna", "GPT-5.6 Luna", "OpenAI", five...),
+		makeModel("gpt-5.3-codex", "GPT-5.3-Codex", "OpenAI", four...),
+		makeModel("grok-4.7", "Grok 4.7", "xAI", four...),
+		makeModel("grok-4.6", "Grok 4.6", "xAI", four...),
+		makeModel("gemini-4-neon", "Gemini 4 Neon", "Google", four...),
+		makeModel("mai-code-2", "MAI Code 2", "Microsoft", five...),
+		makeModel("mai-code-2-flash", "MAI Code 2 Flash", "Microsoft", five...),
+		makeModel("mai-code-1.1-flash", "MAI-Code-1.1-Flash", "Microsoft", "low", "medium", "high"),
+	}
+
+	app, _ := antigravityTestApp(t, models, nil)
+	cfg := app.antigravityModelsConfig(models)
+	entries := arr(cfg["list"])
+	if len(entries) != antigravityMaxModels {
+		t.Fatalf("expected exactly %d total entries within placeholder limit, got %d", antigravityMaxModels, len(entries))
+	}
+	if cfg["defaultModelId"] != "modelbridge/gemini-4-neon/reasoning/medium" {
+		t.Fatalf("expected defaultModelId to be gemini-4-neon medium, got %#v", cfg["defaultModelId"])
+	}
+	var distinctOrder []string
+	seenBase := map[string]bool{}
+	seenIDs := map[string]bool{}
+	geminiLevels := 0
+	for _, item := range entries {
+		id := str(obj(item)["modelId"])
+		seenIDs[id] = true
+		base := id
+		if rest, ok := strings.CutPrefix(id, workBuddyModelPrefix); ok {
+			if b, _, ok := strings.Cut(rest, "/reasoning/"); ok {
+				base = b
+			}
+		}
+		if !seenBase[base] {
+			seenBase[base] = true
+			distinctOrder = append(distinctOrder, base)
+		}
+		if strings.HasPrefix(id, "modelbridge/gemini-4-neon/reasoning/") {
+			geminiLevels++
+		}
+	}
+	wantPrefix := []string{"gemini-4-neon", "grok-4.7", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"}
+	for i, want := range wantPrefix {
+		if i >= len(distinctOrder) || distinctOrder[i] != want {
+			t.Fatalf("display order mismatch at %d: want %q, got %v", i, want, distinctOrder)
+		}
+	}
+	if geminiLevels != 4 {
+		t.Fatalf("expected all 4 Gemini 4 Neon reasoning levels, got %d", geminiLevels)
+	}
+	for _, model := range models {
+		id := str(model["id"])
+		if !seenBase[id] {
+			t.Fatalf("model %q was dropped by placeholder limit", id)
+		}
+	}
+}

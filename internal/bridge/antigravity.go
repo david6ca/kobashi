@@ -32,34 +32,105 @@ var antigravityThinkingLabels = map[string]string{
 	"max":    "Max",
 }
 
+var antigravityEffortPriority = []string{"medium", "high", "low", "xhigh", "max"}
+
+var antigravityFeaturedOrder = []string{"gemini", "grok", "astra", "sol", "terra", "luna"}
+
+func antigravityOrderModels(models []object) []object {
+	if len(models) <= 1 {
+		return models
+	}
+	used := make([]bool, len(models))
+	ordered := make([]object, 0, len(models))
+	for _, token := range antigravityFeaturedOrder {
+		for i, model := range models {
+			if used[i] {
+				continue
+			}
+			if strings.Contains(strings.ToLower(str(model["id"])), token) {
+				used[i] = true
+				ordered = append(ordered, model)
+				break
+			}
+		}
+	}
+	for i, model := range models {
+		if !used[i] {
+			ordered = append(ordered, model)
+		}
+	}
+	return ordered
+}
+
+func antigravitySupportedEfforts(model object) []string {
+	var out []string
+	for _, effort := range efforts(model) {
+		if _, ok := antigravityThinkingLabels[effort]; ok {
+			out = append(out, effort)
+		}
+	}
+	return out
+}
+
+func antigravitySelectEfforts(supported []string, limit int) []string {
+	if len(supported) <= limit {
+		return supported
+	}
+	chosen := map[string]bool{}
+	for _, effort := range antigravityEffortPriority {
+		if len(chosen) >= limit {
+			break
+		}
+		if contains(supported, effort) {
+			chosen[effort] = true
+		}
+	}
+	out := make([]string, 0, limit)
+	for _, effort := range supported {
+		if chosen[effort] {
+			out = append(out, effort)
+		}
+	}
+	return out
+}
+
 func antigravityModelChoices(models []object) []antigravityModelChoice {
-	choices := []antigravityModelChoice{}
-	for _, model := range models {
+	if len(models) == 0 {
+		return []antigravityModelChoice{}
+	}
+	// Antigravity enforces a hard 32-entry placeholder limit on models.list.
+	// Order featured latest models first, reserve 1 slot per model, and spend
+	// remaining slots expanding thinking levels for top models.
+	ordered := antigravityOrderModels(models)
+	if len(ordered) > antigravityMaxModels {
+		ordered = ordered[:antigravityMaxModels]
+	}
+	extraBudget := antigravityMaxModels - len(ordered)
+	choices := make([]antigravityModelChoice, 0, antigravityMaxModels)
+	for _, model := range ordered {
 		id, name := str(model["id"]), str(model["name"])
 		if name == "" {
 			name = id
 		}
-		// Antigravity's model picker groups variants by recognized parenthesized
-		// thinking suffixes ((Low), (Medium), (High), (XHigh), (Max)). Omit the
-		// bare base entry when grouped variants exist so it does not appear as a
-		// duplicate ungrouped row.
-		grouped := false
-		for _, effort := range efforts(model) {
-			label, ok := antigravityThinkingLabels[effort]
-			if !ok {
-				continue
+		supported := antigravitySupportedEfforts(model)
+		slots := 1
+		if len(supported) > 1 && extraBudget > 0 {
+			add := min(len(supported)-1, extraBudget)
+			slots += add
+			extraBudget -= add
+		}
+		if slots >= 2 {
+			for _, effort := range antigravitySelectEfforts(supported, slots) {
+				choices = append(choices, antigravityModelChoice{
+					id:     workBuddyModelPrefix + id + "/reasoning/" + effort,
+					name:   name + " (" + antigravityThinkingLabels[effort] + ")",
+					model:  model,
+					effort: effort,
+				})
 			}
-			grouped = true
-			choices = append(choices, antigravityModelChoice{
-				id:     workBuddyModelPrefix + id + "/reasoning/" + effort,
-				name:   name + " (" + label + ")",
-				model:  model,
-				effort: effort,
-			})
+			continue
 		}
-		if !grouped {
-			choices = append(choices, antigravityModelChoice{id: id, name: name, model: model})
-		}
+		choices = append(choices, antigravityModelChoice{id: id, name: name, model: model})
 	}
 	return choices
 }
@@ -161,6 +232,7 @@ func (a *App) antigravityCatalog(ctx context.Context) ([]object, error) {
 	if len(models) == 0 {
 		return nil, errors.New("This account has no compatible Google Antigravity models")
 	}
+	models = antigravityOrderModels(models)
 	if len(models) > antigravityMaxModels {
 		models = models[:antigravityMaxModels]
 	}
@@ -172,8 +244,8 @@ func (a *App) antigravityModelsConfig(models []object) object {
 	list := make([]any, 0, len(choices))
 	defaultID := ""
 	firstModelID := ""
-	if len(models) > 0 {
-		firstModelID = str(models[0]["id"])
+	if len(choices) > 0 {
+		firstModelID = str(choices[0].model["id"])
 	}
 	for _, choice := range choices {
 		model := choice.model
@@ -188,7 +260,7 @@ func (a *App) antigravityModelsConfig(models []object) object {
 			"modelId":          choice.id,
 			"displayName":      choice.name,
 			"supportsImages":   supports["vision"] == true,
-			"supportsThinking": choice.effort != "",
+			"supportsThinking": choice.effort != "" || len(efforts(model)) > 0,
 		}
 		maxTokens := number(nested(model, "capabilities", "limits", "max_context_window_tokens"))
 		if maxTokens <= 0 {
