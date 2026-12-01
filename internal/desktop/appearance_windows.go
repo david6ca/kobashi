@@ -427,6 +427,16 @@ func (w *Window) paintWindow(dc uintptr) {
 }
 
 func (w *Window) buffered(dc uintptr, width, height int, draw func(painter)) {
+	if w.glassBottom() {
+		w.bufferedAlpha(dc, width, height, func(p painter, pix []byte, _, _ int) {
+			draw(p)
+			gdi.NewProc("GdiFlush").Call()
+			for i := 3; i < len(pix); i += 4 {
+				pix[i] = 255
+			}
+		})
+		return
+	}
 	mem, _, _ := gdi.NewProc("CreateCompatibleDC").Call(dc)
 	bitmap, _, _ := gdi.NewProc("CreateCompatibleBitmap").Call(dc, uintptr(width*w.dpi/96), uintptr(height*w.dpi/96))
 	old, _, _ := gdi.NewProc("SelectObject").Call(mem, bitmap)
