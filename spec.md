@@ -237,6 +237,6 @@
 
 - 主屏在 WorkBuddy 下方增加 Google Antigravity 独立开关，沿用 Working... / Active / Paused。
 - 开启后自动同步当前账号可用基础模型（上限 32 个，并确保 `maxOutputTokens < maxTokens`）到 `~/.antigravity/settings.json` 与 `~/.gemini/config/config.json`，配置 `wireProtocol: "openai"`。
-- 每个模型支持的推理级别作为额外模型选项显示，例如 `GPT-5.4 (High)`，不占用基础模型名额；配置与 `/models` 返回一致。原始模型选项保留默认推理行为，选择级别后精确映射到上游模型和 `reasoning_effort`，Responses-only 请求转换为 `reasoning.effort`；不支持或已失效的选择明确报错，不回退。
+- 支持推理级别的模型以 Antigravity 原生分组后缀（`(Low)`、`(Medium)`、`(High)`、`(XHigh)`、`(Max)`）导出选项，不重复导出裸模型名或无法分组的后缀，使每个模型在 Antigravity 选择器中折叠为单行子菜单且不占用基础模型名额；配置与 `/models` 返回一致，默认选中 `medium`（若支持）。请求时精确映射到上游模型与 `reasoning_effort`（Responses-only 转换为 `reasoning.effort`），并继续兼容历史裸模型 ID；不支持或已失效的选择明确报错，不回退。
 - 独立 loopback endpoint 为 `127.0.0.1:18927`（兼容 `/models`、`/v1/models`、`/chat/completions`、`/v1/chat/completions`），自动以 `200 {}` 应答 `POST /v1beta:*` telemetry 请求，并对 Responses-only 模型做透明协议转换。
 - 关闭、断开或退出时仅恢复受管理的 `gateway` 与 `models` 字段，保留其他用户配置；开关偏好持久化。

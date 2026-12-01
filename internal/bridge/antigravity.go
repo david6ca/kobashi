@@ -24,25 +24,41 @@ type antigravityModelChoice struct {
 	effort string
 }
 
+var antigravityThinkingLabels = map[string]string{
+	"low":    "Low",
+	"medium": "Medium",
+	"high":   "High",
+	"xhigh":  "XHigh",
+	"max":    "Max",
+}
+
 func antigravityModelChoices(models []object) []antigravityModelChoice {
 	choices := []antigravityModelChoice{}
-	labels := map[string]string{
-		"none": "None", "minimal": "Minimal", "low": "Low", "medium": "Medium",
-		"high": "High", "xhigh": "Extra High", "max": "Max",
-	}
 	for _, model := range models {
 		id, name := str(model["id"]), str(model["name"])
 		if name == "" {
 			name = id
 		}
-		choices = append(choices, antigravityModelChoice{id: id, name: name, model: model})
-		// Gateway custom models have no configurable reasoning-level picker.
-		// Encode each supported level in a distinct, reversible model selection.
+		// Antigravity's model picker groups variants by recognized parenthesized
+		// thinking suffixes ((Low), (Medium), (High), (XHigh), (Max)). Omit the
+		// bare base entry when grouped variants exist so it does not appear as a
+		// duplicate ungrouped row.
+		grouped := false
 		for _, effort := range efforts(model) {
+			label, ok := antigravityThinkingLabels[effort]
+			if !ok {
+				continue
+			}
+			grouped = true
 			choices = append(choices, antigravityModelChoice{
-				id:   workBuddyModelPrefix + id + "/reasoning/" + effort,
-				name: name + " (" + labels[effort] + ")", model: model, effort: effort,
+				id:     workBuddyModelPrefix + id + "/reasoning/" + effort,
+				name:   name + " (" + label + ")",
+				model:  model,
+				effort: effort,
 			})
+		}
+		if !grouped {
+			choices = append(choices, antigravityModelChoice{id: id, name: name, model: model})
 		}
 	}
 	return choices
@@ -152,11 +168,19 @@ func (a *App) antigravityCatalog(ctx context.Context) ([]object, error) {
 }
 
 func (a *App) antigravityModelsConfig(models []object) object {
-	list := make([]any, 0, len(models))
+	choices := antigravityModelChoices(models)
+	list := make([]any, 0, len(choices))
 	defaultID := ""
-	for _, choice := range antigravityModelChoices(models) {
+	firstModelID := ""
+	if len(models) > 0 {
+		firstModelID = str(models[0]["id"])
+	}
+	for _, choice := range choices {
 		model := choice.model
 		if defaultID == "" {
+			defaultID = choice.id
+		}
+		if firstModelID != "" && str(model["id"]) == firstModelID && choice.effort == "medium" {
 			defaultID = choice.id
 		}
 		supports := obj(nested(model, "capabilities", "supports"))
@@ -164,7 +188,7 @@ func (a *App) antigravityModelsConfig(models []object) object {
 			"modelId":          choice.id,
 			"displayName":      choice.name,
 			"supportsImages":   supports["vision"] == true,
-			"supportsThinking": len(efforts(model)) > 0 && choice.effort != "none",
+			"supportsThinking": choice.effort != "",
 		}
 		maxTokens := number(nested(model, "capabilities", "limits", "max_context_window_tokens"))
 		if maxTokens <= 0 {
@@ -510,10 +534,14 @@ func (a *App) prepareAntigravityRequest(w http.ResponseWriter, r *http.Request, 
 		}
 	}
 	if chosen == nil {
-		for _, choice := range antigravityModelChoices(models) {
-			if choice.id == requested {
-				chosen, effort = choice.model, choice.effort
-				break
+		if rest, ok := strings.CutPrefix(requested, workBuddyModelPrefix); ok {
+			if base, level, ok := strings.Cut(rest, "/reasoning/"); ok {
+				for _, model := range models {
+					if str(model["id"]) == base && contains(efforts(model), level) {
+						chosen, effort = model, level
+						break
+					}
+				}
 			}
 		}
 	}

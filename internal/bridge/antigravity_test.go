@@ -114,13 +114,13 @@ func TestAntigravityToggleInjectAndRestore(t *testing.T) {
 	}
 	modelsCfg := obj(agyCfg["models"])
 	list, _ := modelsCfg["list"].([]any)
-	if len(list) != 8 || str(modelsCfg["defaultModelId"]) == "" {
+	if len(list) != 6 || str(modelsCfg["defaultModelId"]) != "modelbridge/gpt-5.4/reasoning/medium" {
 		t.Fatalf("unexpected models config: %#v", modelsCfg)
 	}
 	// Verify maxOutputTokens < maxTokens clamping on gpt-5.3-codex (where both were 200000).
 	for _, item := range list {
 		m := obj(item)
-		if m["modelId"] == "gpt-5.3-codex" {
+		if strings.HasPrefix(str(m["modelId"]), "modelbridge/gpt-5.3-codex/reasoning/") {
 			if number(m["maxOutputTokens"]) >= number(m["maxTokens"]) {
 				t.Fatalf("expected maxOutputTokens < maxTokens, got %#v", m)
 			}
@@ -231,8 +231,8 @@ func TestAntigravityProxyEndpointsAndTelemetry(t *testing.T) {
 			t.Fatalf("GET %s status=%d", path, rec.Code)
 		}
 		data, _ := body["data"].([]any)
-		if len(data) != 8 {
-			t.Fatalf("GET %s expected 8 model choices, got %d", path, len(data))
+		if len(data) != 6 {
+			t.Fatalf("GET %s expected 6 model choices, got %d", path, len(data))
 		}
 	}
 
@@ -300,8 +300,8 @@ func TestAntigravityReasoningChoicesMatchConfigAndDiscovery(t *testing.T) {
 		t.Fatalf("model discovery: status=%d body=%s error=%v", rec.Code, rec.Body.String(), err)
 	}
 	list := arr(catalog["data"])
-	if len(list) != 12 {
-		t.Fatalf("expected 3 base models and 9 supported reasoning choices, got %d", len(list))
+	if len(list) != 8 {
+		t.Fatalf("expected 5 grouped gpt-5.4, 2 grouped gpt-5.3-codex, and 1 base claude-sonnet-4.6 choices, got %d", len(list))
 	}
 	discovered := map[string]string{}
 	for _, item := range list {
@@ -319,7 +319,7 @@ func TestAntigravityReasoningChoicesMatchConfigAndDiscovery(t *testing.T) {
 		}
 		config := obj(doc.root["models"])
 		entries := arr(config["list"])
-		if len(entries) != len(list) || config["defaultModelId"] != "gpt-5.4" {
+		if len(entries) != len(list) || config["defaultModelId"] != "modelbridge/gpt-5.4/reasoning/medium" {
 			t.Fatalf("config and discovery differ: %#v", config)
 		}
 		for _, item := range entries {
@@ -330,18 +330,25 @@ func TestAntigravityReasoningChoicesMatchConfigAndDiscovery(t *testing.T) {
 			}
 			if strings.HasPrefix(id, "modelbridge/gpt-5.4/reasoning/") {
 				if entry["supportsImages"] != true || number(entry["maxTokens"]) != 272000 ||
-					number(entry["maxOutputTokens"]) != 128000 || entry["supportsThinking"] != !strings.HasSuffix(id, "/none") {
+					number(entry["maxOutputTokens"]) != 128000 || entry["supportsThinking"] != true {
 					t.Fatalf("reasoning choice lost model capabilities: %#v", entry)
 				}
+			}
+			if id == "claude-sonnet-4.6" && entry["supportsThinking"] != false {
+				t.Fatalf("non-thinking model should not advertise supportsThinking: %#v", entry)
 			}
 		}
 	}
 	for effort, label := range map[string]string{
-		"none": "None", "minimal": "Minimal", "low": "Low", "medium": "Medium",
-		"high": "High", "xhigh": "Extra High", "max": "Max",
+		"low": "Low", "medium": "Medium", "high": "High", "xhigh": "XHigh", "max": "Max",
 	} {
 		if discovered["modelbridge/gpt-5.4/reasoning/"+effort] != "GPT-5.4 ("+label+")" {
 			t.Fatalf("missing labeled reasoning choice %q", effort)
+		}
+	}
+	for _, omitted := range []string{"gpt-5.4", "modelbridge/gpt-5.4/reasoning/none", "modelbridge/gpt-5.4/reasoning/minimal"} {
+		if _, exists := discovered[omitted]; exists {
+			t.Fatalf("ungroupable choice %q should be omitted", omitted)
 		}
 	}
 }
@@ -432,7 +439,7 @@ func TestAntigravityReasoningUpgradePreservesOriginalConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc, err := app.readAntigravityConfig(target.path)
-	if err != nil || len(arr(nested(doc.root, "models", "list"))) != 8 || doc.root["theme"] != "dark" {
+	if err != nil || len(arr(nested(doc.root, "models", "list"))) != 6 || doc.root["theme"] != "dark" {
 		t.Fatalf("managed config did not upgrade: %#v error=%v", doc.root, err)
 	}
 	if err := app.restoreAntigravity(); err != nil {
