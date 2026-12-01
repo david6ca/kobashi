@@ -198,8 +198,11 @@ refresh its catalog. No WorkBuddy application files are modified.
 
 Enable **Google Antigravity** in ModelBridge to configure Antigravity's Enterprise
 Gateway (`wireProtocol: "openai"`) in `~/.antigravity/settings.json` and
-`~/.gemini/config/config.json`, synchronized with up to 32 models from the active
-account or local model.
+`~/.gemini/config/config.json`, synchronized with up to 32 base models from the
+active account or local model. Supported reasoning levels appear as additional
+model choices, such as **GPT-5.4 (High)**. Select a level in Antigravity's model
+picker; ModelBridge sends that exact model and reasoning effort upstream.
+The original model choice remains available with its default reasoning behavior.
 
 The independent loopback endpoint is `http://127.0.0.1:18927`
 (`18927 + N` with `--port-offset N`), accepting `/models`, `/v1/models`,

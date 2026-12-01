@@ -17,6 +17,37 @@ import (
 
 const antigravityMaxModels = 32
 
+type antigravityModelChoice struct {
+	id     string
+	name   string
+	model  object
+	effort string
+}
+
+func antigravityModelChoices(models []object) []antigravityModelChoice {
+	choices := []antigravityModelChoice{}
+	labels := map[string]string{
+		"none": "None", "minimal": "Minimal", "low": "Low", "medium": "Medium",
+		"high": "High", "xhigh": "Extra High", "max": "Max",
+	}
+	for _, model := range models {
+		id, name := str(model["id"]), str(model["name"])
+		if name == "" {
+			name = id
+		}
+		choices = append(choices, antigravityModelChoice{id: id, name: name, model: model})
+		// Gateway custom models have no configurable reasoning-level picker.
+		// Encode each supported level in a distinct, reversible model selection.
+		for _, effort := range efforts(model) {
+			choices = append(choices, antigravityModelChoice{
+				id:   workBuddyModelPrefix + id + "/reasoning/" + effort,
+				name: name + " (" + labels[effort] + ")", model: model, effort: effort,
+			})
+		}
+	}
+	return choices
+}
+
 type antigravityFileRestore struct {
 	Path            string `json:"path"`
 	Created         bool   `json:"created"`
@@ -123,20 +154,17 @@ func (a *App) antigravityCatalog(ctx context.Context) ([]object, error) {
 func (a *App) antigravityModelsConfig(models []object) object {
 	list := make([]any, 0, len(models))
 	defaultID := ""
-	for _, model := range models {
-		id, name := str(model["id"]), str(model["name"])
-		if name == "" {
-			name = id
-		}
+	for _, choice := range antigravityModelChoices(models) {
+		model := choice.model
 		if defaultID == "" {
-			defaultID = id
+			defaultID = choice.id
 		}
 		supports := obj(nested(model, "capabilities", "supports"))
 		entry := object{
-			"modelId":          id,
-			"displayName":      name,
+			"modelId":          choice.id,
+			"displayName":      choice.name,
 			"supportsImages":   supports["vision"] == true,
-			"supportsThinking": len(stringsOf(supports["reasoning_effort"])) > 0,
+			"supportsThinking": len(efforts(model)) > 0 && choice.effort != "none",
 		}
 		maxTokens := number(nested(model, "capabilities", "limits", "max_context_window_tokens"))
 		if maxTokens <= 0 {
@@ -460,12 +488,8 @@ func (a *App) prepareAntigravityRequest(w http.ResponseWriter, r *http.Request, 
 	}
 	if r.Method == "GET" {
 		list := []any{}
-		for _, model := range models {
-			id, name := str(model["id"]), str(model["name"])
-			if name == "" {
-				name = id
-			}
-			list = append(list, object{"id": id, "name": name, "object": "model", "owned_by": "modelbridge"})
+		for _, choice := range antigravityModelChoices(models) {
+			list = append(list, object{"id": choice.id, "name": choice.name, "object": "model", "owned_by": "modelbridge"})
 		}
 		respond(w, 200, object{"object": "list", "data": list})
 		return false
@@ -478,6 +502,7 @@ func (a *App) prepareAntigravityRequest(w http.ResponseWriter, r *http.Request, 
 	requested := str(body["model"])
 	lookup := strings.TrimPrefix(requested, workBuddyModelPrefix)
 	var chosen object
+	effort := ""
 	for _, model := range models {
 		if str(model["id"]) == lookup {
 			chosen = model
@@ -485,10 +510,21 @@ func (a *App) prepareAntigravityRequest(w http.ResponseWriter, r *http.Request, 
 		}
 	}
 	if chosen == nil {
+		for _, choice := range antigravityModelChoices(models) {
+			if choice.id == requested {
+				chosen, effort = choice.model, choice.effort
+				break
+			}
+		}
+	}
+	if chosen == nil {
 		respond(w, 400, object{"error": "This Google Antigravity model is unavailable for the selected ModelBridge account; choose a current model"})
 		return false
 	}
 	body["model"] = chosen["id"]
+	if effort != "" {
+		body["reasoning_effort"] = effort
+	}
 	if s.LocalModel == "" && !contains(stringsOf(chosen["supported_endpoints"]), "/chat/completions") {
 		a.workBuddyResponses(w, r, body, requested)
 		return false

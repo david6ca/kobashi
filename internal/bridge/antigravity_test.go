@@ -114,7 +114,7 @@ func TestAntigravityToggleInjectAndRestore(t *testing.T) {
 	}
 	modelsCfg := obj(agyCfg["models"])
 	list, _ := modelsCfg["list"].([]any)
-	if len(list) != 3 || str(modelsCfg["defaultModelId"]) == "" {
+	if len(list) != 8 || str(modelsCfg["defaultModelId"]) == "" {
 		t.Fatalf("unexpected models config: %#v", modelsCfg)
 	}
 	// Verify maxOutputTokens < maxTokens clamping on gpt-5.3-codex (where both were 200000).
@@ -231,8 +231,8 @@ func TestAntigravityProxyEndpointsAndTelemetry(t *testing.T) {
 			t.Fatalf("GET %s status=%d", path, rec.Code)
 		}
 		data, _ := body["data"].([]any)
-		if len(data) != 3 {
-			t.Fatalf("GET %s expected 3 models, got %d", path, len(data))
+		if len(data) != 8 {
+			t.Fatalf("GET %s expected 8 model choices, got %d", path, len(data))
 		}
 	}
 
@@ -275,6 +275,7 @@ func TestAntigravityCatalogCapsAt32Models(t *testing.T) {
 			},
 		})
 	}
+
 	app, _ := antigravityTestApp(t, many, nil)
 	models, err := app.antigravityCatalog(app.ctx)
 	if err != nil {
@@ -282,5 +283,163 @@ func TestAntigravityCatalogCapsAt32Models(t *testing.T) {
 	}
 	if len(models) != antigravityMaxModels {
 		t.Fatalf("expected catalog capped at %d, got %d", antigravityMaxModels, len(models))
+	}
+}
+
+func TestAntigravityReasoningChoicesMatchConfigAndDiscovery(t *testing.T) {
+	models := antigravityModels()
+	obj(nested(models[0], "capabilities", "supports"))["reasoning_effort"] =
+		[]any{"none", "minimal", "low", "medium", "high", "xhigh", "max", "HIGH", "unknown"}
+	app, _ := antigravityTestApp(t, models, nil)
+	if err := app.toggleAntigravity(); err != nil {
+		t.Fatal(err)
+	}
+	rec := antigravityCall(app, "GET", "/models", nil, map[string]string{"Authorization": "Bearer PROXY_MANAGED"})
+	var catalog object
+	if err := json.Unmarshal(rec.Body.Bytes(), &catalog); err != nil || rec.Code != 200 {
+		t.Fatalf("model discovery: status=%d body=%s error=%v", rec.Code, rec.Body.String(), err)
+	}
+	list := arr(catalog["data"])
+	if len(list) != 12 {
+		t.Fatalf("expected 3 base models and 9 supported reasoning choices, got %d", len(list))
+	}
+	discovered := map[string]string{}
+	for _, item := range list {
+		model := obj(item)
+		id := str(model["id"])
+		if _, exists := discovered[id]; exists {
+			t.Fatalf("duplicate choice %q", id)
+		}
+		discovered[id] = str(model["name"])
+	}
+	for _, target := range app.antigravityTargets() {
+		doc, err := app.readAntigravityConfig(target.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		config := obj(doc.root["models"])
+		entries := arr(config["list"])
+		if len(entries) != len(list) || config["defaultModelId"] != "gpt-5.4" {
+			t.Fatalf("config and discovery differ: %#v", config)
+		}
+		for _, item := range entries {
+			entry := obj(item)
+			id := str(entry["modelId"])
+			if discovered[id] == "" || discovered[id] != entry["displayName"] {
+				t.Fatalf("config choice not in discovery: %#v", entry)
+			}
+			if strings.HasPrefix(id, "modelbridge/gpt-5.4/reasoning/") {
+				if entry["supportsImages"] != true || number(entry["maxTokens"]) != 272000 ||
+					number(entry["maxOutputTokens"]) != 128000 || entry["supportsThinking"] != !strings.HasSuffix(id, "/none") {
+					t.Fatalf("reasoning choice lost model capabilities: %#v", entry)
+				}
+			}
+		}
+	}
+	for effort, label := range map[string]string{
+		"none": "None", "minimal": "Minimal", "low": "Low", "medium": "Medium",
+		"high": "High", "xhigh": "Extra High", "max": "Max",
+	} {
+		if discovered["modelbridge/gpt-5.4/reasoning/"+effort] != "GPT-5.4 ("+label+")" {
+			t.Fatalf("missing labeled reasoning choice %q", effort)
+		}
+	}
+}
+
+func TestAntigravityReasoningSelectionReachesUpstream(t *testing.T) {
+	for _, endpoint := range []string{"/chat/completions", "/responses"} {
+		for _, stream := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/stream=%t", endpoint, stream), func(t *testing.T) {
+				var seen object
+				model := antigravityModels()[0]
+				model["supported_endpoints"] = []any{endpoint}
+				obj(nested(model, "capabilities", "supports"))["reasoning_effort"] =
+					[]any{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+				app, _ := antigravityTestApp(t, []object{model}, func(r *http.Request) (*http.Response, error) {
+					var err error
+					seen, err = readObject(r.Body, 1<<20)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if !strings.HasSuffix(r.URL.Path, endpoint) {
+						t.Fatalf("incorrect upstream endpoint %q", r.URL.Path)
+					}
+					if seen["stream"] == true {
+						payload := "data: {\"choices\":[{\"delta\":{\"content\":\"pong\"}}]}\n\ndata: [DONE]\n\n"
+						if endpoint == "/responses" {
+							payload = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"pong\"}\n\n" +
+								"data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\":\"completed\"}}\n\n"
+						}
+						return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}},
+							Body: io.NopCloser(strings.NewReader(payload))}, nil
+					}
+					if endpoint == "/responses" {
+						return response(200, object{"id": "resp_1", "status": "completed", "output": []any{
+							object{"type": "message", "content": []any{object{"type": "output_text", "text": "pong"}}},
+						}}), nil
+					}
+					return response(200, object{"choices": []any{object{"message": object{"role": "assistant", "content": "pong"}, "finish_reason": "stop"}}}), nil
+				})
+				app.state.Antigravity = true
+				auth := map[string]string{"Authorization": "Bearer PROXY_MANAGED"}
+				for _, effort := range []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"} {
+					body := object{"model": "modelbridge/gpt-5.4/reasoning/" + effort, "stream": stream,
+						"reasoning_effort": "low", "messages": []any{object{"role": "user", "content": "hi"}}}
+					rec := antigravityCall(app, "POST", "/v1/chat/completions", jsonBytes(body), auth)
+					if rec.Code != 200 || !strings.Contains(rec.Body.String(), "pong") {
+						t.Fatalf("effort %q: status=%d body=%s", effort, rec.Code, rec.Body.String())
+					}
+					got := str(seen["reasoning_effort"])
+					if endpoint == "/responses" {
+						got = str(nested(seen, "reasoning", "effort"))
+					}
+					if seen["model"] != "gpt-5.4" || got != effort || seen["stream"] != stream {
+						t.Fatalf("selected model or effort changed: %#v", seen)
+					}
+				}
+				for _, id := range []string{"gpt-5.4", "modelbridge/gpt-5.4"} {
+					rec := antigravityCall(app, "POST", "/chat/completions", jsonBytes(object{
+						"model": id, "messages": []any{object{"role": "user", "content": "hi"}},
+					}), auth)
+					if rec.Code != 200 || seen["reasoning_effort"] != nil || seen["reasoning"] != nil {
+						t.Fatalf("base model default behavior changed: status=%d upstream=%#v", rec.Code, seen)
+					}
+				}
+				seen = nil
+				for _, id := range []string{"modelbridge/gpt-5.4/reasoning/ultra", "modelbridge/missing/reasoning/high"} {
+					rec := antigravityCall(app, "POST", "/chat/completions", jsonBytes(object{"model": id}), auth)
+					if rec.Code != 400 || seen != nil || !strings.Contains(rec.Body.String(), "unavailable") {
+						t.Fatalf("unsupported selection was not rejected: status=%d upstream=%#v", rec.Code, seen)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestAntigravityReasoningUpgradePreservesOriginalConfig(t *testing.T) {
+	app, _ := antigravityTestApp(t, antigravityModels(), nil)
+	target := app.antigravityTargets()[0]
+	original := object{"models": object{"list": []any{object{"modelId": "user-model"}}}, "theme": "dark"}
+	if err := writeJSON(target.path, original); err != nil {
+		t.Fatal(err)
+	}
+	legacy := object{"defaultModelId": "gpt-5.4", "list": []any{object{"modelId": "gpt-5.4", "supportsThinking": true}}}
+	if err := app.syncAntigravityConfig(legacy); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.injectAntigravity(); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := app.readAntigravityConfig(target.path)
+	if err != nil || len(arr(nested(doc.root, "models", "list"))) != 8 || doc.root["theme"] != "dark" {
+		t.Fatalf("managed config did not upgrade: %#v error=%v", doc.root, err)
+	}
+	if err := app.restoreAntigravity(); err != nil {
+		t.Fatal(err)
+	}
+	doc, err = app.readAntigravityConfig(target.path)
+	if err != nil || !bytes.Equal(jsonBytes(doc.root), jsonBytes(original)) {
+		t.Fatalf("upgrade lost original config: %#v error=%v", doc.root, err)
 	}
 }
