@@ -24,7 +24,8 @@ class StartupProtocol: URLProtocol {
     override func stopLoading() {}
 
     override func startLoading() {
-        let isStatus = request.url!.path == "/api/status"
+        let path = request.url!.path
+        let isStatus = path == "/api/status"
         Self.lock.lock()
         let mode = Self.mode
         let refuse = isStatus && (Self.initialRefusals > 0 || mode == .refused)
@@ -37,14 +38,20 @@ class StartupProtocol: URLProtocol {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
             return
         }
-        var payload: [String: Any] = isStatus
-            ? ["ready": mode != .waiting, "connected": mode != .signedOut,
-               "username": "example", "version": "2.1.7", "copilotEnabled": false]
-            : ["closeToTray": true, "startAtLogin": false]
+        var payload: [String: Any]
+        if isStatus {
+            payload = ["ready": mode != .waiting, "connected": mode != .signedOut,
+                       "username": "example", "version": "2.1.7", "copilotEnabled": false]
+        } else if path == "/api/start" {
+            payload = ["user_code": "WXYZ-1234", "device_code": "mock-device",
+                       "verification_uri": "https://github.com/login/device", "interval": 5, "expires_in": 900]
+        } else {
+            payload = ["closeToTray": true, "startAtLogin": false]
+        }
         var code = 200
         if isStatus, mode == .backendError { payload["error"] = "Client configuration failed." }
         if isStatus, mode == .unauthorized { code = 401; payload = ["error": "Control authentication failed."] }
-        if !isStatus, mode == .settingsError { code = 500; payload = ["error": "Settings unavailable."] }
+        if path == "/api/settings", mode == .settingsError { code = 500; payload = ["error": "Settings unavailable."] }
         let headers = mode == .wrongServer && isStatus ? [:] : ["X-Kobashi-Native": "1"]
         let response = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: "HTTP/1.1", headerFields: headers)!
         let data = mode == .malformed && isStatus
@@ -109,12 +116,15 @@ class StartupCheckDelegate: AppDelegate {
                 check((self.controls["copilot"] as? NativeButton)?.bridgeStatusText == "Paused",
                       "A disabled Copilot uses the same Paused text as Codex")
                 self.poll(.signedOut) {
-                    check(self.currentView == "idle" && (self.controls["connect"] as? NSButton)?.title == "Not Connected" &&
-                          (self.controls["connect"] as? NSButton)?.isEnabled == true &&
-                          self.controls["connect"]?.isHidden == false &&
-                          (self.controls["connect"] as? NSButton)?.accessibilityLabel() == "Not Connected" &&
-                          (self.controls["connect"] as? NSButton)?.action == #selector(AppDelegate.addAccount),
-                          "A signed-out account offers its accessible connection action once ready")
+                    check(self.currentView == "device" && !self.addingAccount &&
+                          self.controls["cancelAccount"]?.isHidden == true &&
+                          self.controls["settings"]?.isHidden == false &&
+                          self.controls["githubDeviceTitle"]?.frame.minX == 24 &&
+                          self.controls["copy"]?.isHidden == false &&
+                          self.controls["browser"]?.isHidden == false &&
+                          (self.controls["copy"] as? NSButton)?.action == #selector(AppDelegate.copyCode) &&
+                          (self.controls["browser"] as? NSButton)?.action == #selector(AppDelegate.openGitHub),
+                          "A signed-out user with no saved accounts goes straight to the GitHub device login page with separate Copy and URL actions")
                     self.checkFailures()
                 }
             }

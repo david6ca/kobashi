@@ -25,6 +25,10 @@ class AppearanceCheckDelegate: AppDelegate {
     override func request(_ path: String, body: [String: Any]? = nil,
                           completion: @escaping ([String: Any]?, String?) -> Void) {
         requests.append(path)
+        if path == "/api/start" {
+            DispatchQueue.main.async { completion(["user_code": "ABCD-EFGH", "device_code": "mock-device", "verification_uri": "https://github.com/login/device"], nil) }
+            return
+        }
         check(path == "/api/appearance", "Appearance never changes login or client configuration")
         check(busy && notice.isEmpty && controls["settingsTitle"]?.isHidden == false && !selector.isEnabled,
               "Saving appearance is silent and disables only the pending interaction")
@@ -60,7 +64,8 @@ class AppearanceCheckDelegate: AppDelegate {
                       "Appearance persistence failures remain visible and actionable")
                 self.done()
                 check(self.selector.isHidden && self.controls["appearanceLabel"]?.isHidden == true &&
-                      self.controls["theme"] == nil && self.window.contentView?.bounds.size == windowSize &&
+                      self.controls["theme"] == nil && self.currentView == "device" &&
+                      self.window.contentView?.bounds.size == githubDeviceWindowSize &&
                       self.window.frame.maxY == self.originalFrame.maxY,
                       "Leaving Settings restores the login window size and preserves its top edge")
                 print("PASS: Auto, Light, Dark and failed saves preserve native settings behavior")

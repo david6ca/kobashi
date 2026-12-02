@@ -169,14 +169,17 @@ bottom margins; navigation glyphs align at x=24. Body labels, pickers and
 main-screen client names/status use 12-point type. Client status is directly
 below its name with a compact gap; use color rather than larger/bolder text.
 
-The account menu has separate Add GitHub account and Add a local model entries.
+The account menu offers Add GitHub account (no local model entry).
 GitHub setup only offers device authorization, without manual token input or
-sign-in entry points. Code generation must not launch a browser. Ignore late
-responses after the user cancels this flow. Keep saved accounts intact. Local setup only loads model choices and never starts GitHub auth.
-The signed-out connect control opens the same menu. Both flows preserve the
-active account until setup succeeds, and cancel returns to the saved source.
+sign-in entry points. Code generation must not launch a browser, and Copy and
+the GitHub URL remain separate controls (with Retry in place if code generation
+fails or expires). Ignore late responses after the user cancels this flow. Keep
+saved accounts intact. When no account is set up, Kobashi goes straight to the
+GitHub device-code login page (title at x=24, no Back chevron, Settings gear
+visible). Adding an account from a connected state preserves the active account
+until setup succeeds, and Back returns to the saved source.
 
 GitHub setup uses 400×232 content: the y=8 navigation header and a device-code
 card with 24-point side margins and 16-point inner padding; code, Copy and
-waiting status share the card. The card has a 24-point bottom margin; the GitHub URL is left-aligned. All GitHub auth states use the back chevron, never X.
+waiting status share the card. The card has a 24-point bottom margin; the GitHub URL is left-aligned. Secondary GitHub auth states use the back chevron, never X.
 Settings has no Done control; Back (including Escape) returns to the main page.

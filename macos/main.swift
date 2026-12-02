@@ -418,7 +418,7 @@ class NativeButton: NSButton {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let c = key == "settings" || (owner?.currentView == "connected" && ["disconnect", "accounts"].contains(key))
+        let c = owner?.currentView == "connected" && ["settings", "disconnect", "accounts"].contains(key)
             ? NativeColors.onBlack : NativeColors.current
         let fg = isEnabled ? c.text : c.muted
         let font = NSFont.systemFont(ofSize: 12, weight: .medium)
@@ -512,7 +512,7 @@ class NativeButton: NSButton {
                        color: key == "project" ? c.muted : c.accent,
                        alignment: key == "project" ? .right : key == "browser" ? .left : .center)
         case "cancelAccount" where ["add-account", "device"].contains(owner?.currentView ?? ""):
-            drawNavigation(L10n.isRTL ? "chevron.right" : "chevron.left", color: fg)
+            drawNavigation(L10n.isRTL ? "chevron.right" : "chevron.left", color: c.muted)
         case "settingsBack":
             drawNavigation(L10n.isRTL ? "chevron.right" : "chevron.left", color: c.muted)
         case "settings":
@@ -525,7 +525,7 @@ class NativeButton: NSButton {
             let fill = primary ? c.on : key == "disconnect" ? c.panel :
                 connection ? c.button : hover || isHighlighted ? c.hover : c.button
             let circular = key == "settings" || key == "cancelAccount"
-            rounded(bounds, radius: circular ? bounds.height / 2 : min(10, bounds.height / 3), fill: fill,
+            rounded(bounds, radius: circular ? bounds.height / 2 : min(8, bounds.height / 3), fill: fill,
                     border: primary ? (hover || isHighlighted ? c.accent : c.on) :
                         hover || isHighlighted ? (connection ? statusColor : c.accent) : c.border)
             if circular {
@@ -548,7 +548,7 @@ class NativeButton: NSButton {
             let rect = ["startup", "tray"].contains(key) ? directionalRect(NSRect(x: bounds.width - 32, y: 2, width: 28, height: 28), width: bounds.width) :
                 ["claude", "codex", "copilot", "workbuddy", "antigravity"].contains(key) ? directionalRect(NSRect(x: bounds.width - 59, y: 6, width: 52, height: 32), width: bounds.width) :
                 bounds.insetBy(dx: 2, dy: 2)
-            let radius = key == "settings" || (key == "cancelAccount" && !["add-account", "device"].contains(owner?.currentView ?? "")) ? rect.height / 2 : 6
+            let radius = ["settings", "settingsBack", "cancelAccount"].contains(key) ? rect.height / 2 : 6
             let ring = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
             ring.lineWidth = 1
             c.accent.setStroke()
@@ -1218,10 +1218,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
             if let value {
                 self.status = value
                 self.bridgeReady = value["ready"] as? Bool != false
+                var startOnboarding = false
                 if !self.bridgeReady {
                     if self.currentView != "settings" { self.currentView = "starting" }
                 } else if self.currentView == "starting" {
-                    self.currentView = value["connected"] as? Bool == true ? "connected" : "idle"
+                    if value["connected"] as? Bool == true {
+                        self.currentView = "connected"
+                    } else if self.hasSavedAccounts {
+                        self.currentView = "idle"
+                    } else {
+                        startOnboarding = true
+                    }
                 }
                 let local = value["local"] as? [String: Any] ?? [:]
                 if self.localSetupPending, local["stage"] as? String == "Ready" {
@@ -1232,7 +1239,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
                 }
                 if self.bridgeReady, !self.addingAccount, self.currentView != "settings", value["connected"] as? Bool == true { self.currentView = "connected" }
                 // !["settings", "client", "server"].contains(self.currentView)
-                if self.bridgeReady, self.currentView == "connected", value["connected"] as? Bool != true { self.currentView = "idle" }
+                if self.bridgeReady, self.currentView == "connected", value["connected"] as? Bool != true {
+                    if self.hasSavedAccounts {
+                        self.currentView = "idle"
+                    } else {
+                        startOnboarding = true
+                    }
+                }
+                if self.bridgeReady, self.currentView == "idle", value["connected"] as? Bool != true, !self.hasSavedAccounts {
+                    startOnboarding = true
+                }
+                if startOnboarding {
+                    self.openGitHubSetup(asAddingAccount: false)
+                }
                 if self.bridgeReady, self.status["authMethod"] as? String == "local" { self.loadLocalContext() }
             }
             let statusError = error
@@ -1362,15 +1381,27 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
                     self.status["workbuddyEnabled"] = value["workbuddyEnabled"]
                     self.status["antigravityEnabled"] = value["antigravityEnabled"]
                 case "/api/disconnect":
-                    self.currentView = "idle"
-                    self.actionFocus = self.controls["connect"]
                     self.status["connected"] = false
+                    if self.hasSavedAccounts {
+                        self.currentView = "idle"
+                        self.actionFocus = self.controls["accounts"]
+                    } else {
+                        self.openGitHubSetup(asAddingAccount: false)
+                        self.actionFocus = self.controls["copy"]
+                    }
                     self.refresh()
                 case "/api/accounts/delete":
                     for key in ["connected", "username", "accounts"] { self.status[key] = value[key] }
-                    let accounts = value["accounts"] as? [[String: Any]] ?? []
-                    self.currentView = value["connected"] as? Bool == true ? "connected" : "idle"
-                    self.actionFocus = self.controls[accounts.isEmpty ? "connect" : "accounts"]
+                    if value["connected"] as? Bool == true {
+                        self.currentView = "connected"
+                        self.actionFocus = self.controls["accounts"]
+                    } else if self.hasSavedAccounts {
+                        self.currentView = "idle"
+                        self.actionFocus = self.controls["accounts"]
+                    } else {
+                        self.openGitHubSetup(asAddingAccount: false)
+                        self.actionFocus = self.controls["copy"]
+                    }
                     self.refresh()
                 case "/api/appearance": self.status["appearance"] = value["appearance"]
                 default: self.refresh()
@@ -1424,6 +1455,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         currentView == "connected" && (!notice.isEmpty || !refreshError.isEmpty ||
             !(status["error"] as? String ?? "").isEmpty ||
             (status["authMethod"] as? String == "local" && !contextError.isEmpty))
+    }
+
+    var hasSavedAccounts: Bool {
+        !(status["accounts"] as? [[String: Any]] ?? []).isEmpty
     }
 
     var homeGlassY: CGFloat {
@@ -1497,7 +1532,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
                 }
         (controls["accounts"] as? NSButton)?.isEnabled = !terminating && currentView != "starting"
         updateAccountControls()
-                controls["cancelAccount"]?.isHidden = (!addingAccount && currentView != "device") || ["starting", "settings"].contains(currentView)
+                controls["cancelAccount"]?.isHidden = !addingAccount || ["starting", "settings"].contains(currentView)
                 if let field = view as? NSTextField { field.textColor = colors.muted }
                 view.needsDisplay = true
             }
@@ -1507,7 +1542,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
             connect.setAccessibilityLabel(connect.title)
         }
         if currentView == "device" {
-            (controls["copy"] as? NSButton)?.isEnabled = !deviceCode.isEmpty
+            controls["githubDeviceTitle"]?.frame = addingAccount
+                ? NSRect(x: 48, y: 8, width: 328, height: 22)
+                : NSRect(x: 24, y: 8, width: 352, height: 22)
+            let retry = deviceCode.isEmpty && !deviceLoading
+            if let copy = controls["copy"] as? NSButton {
+                copy.title = L(retry ? "Retry" : "Copy")
+                copy.setAccessibilityLabel(copy.title)
+                copy.isEnabled = retry ? !busy : !deviceCode.isEmpty
+            }
             (controls["browser"] as? NSButton)?.isEnabled = !deviceCode.isEmpty && !verificationURL.isEmpty
         }
         /*
@@ -1580,7 +1623,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         controls["notice"]?.isHidden = ["connected", "starting"].contains(currentView) && message.isEmpty
         (controls["notice"] as? NSTextField)?.alignment = currentView == "starting" ? .center : .left
         controls["startingText"]?.isHidden = currentView != "starting" || !message.isEmpty
-        controls["settings"]?.isHidden = ["starting", "add-account", "device", "settings"].contains(currentView)
+        controls["settings"]?.isHidden = ["starting", "add-account", "settings"].contains(currentView) || (currentView == "device" && addingAccount)
         if let back = controls["cancelAccount"] as? NSButton {
             let isAddAccount = ["add-account", "device"].contains(currentView)
             back.frame.origin = isAddAccount ? NSPoint(x: 16, y: 0) : NSPoint(x: 184, y: 310)
@@ -1667,7 +1710,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         let accounts = status["accounts"] as? [[String: Any]] ?? []
         let listHeight = CGFloat(accounts.count) * 36
         let visibleHeight = min(216, listHeight)
-        let content = AccountListView(frame: NSRect(x: 0, y: 0, width: 264, height: visibleHeight + 85))
+        let content = AccountListView(frame: NSRect(x: 0, y: 0, width: 264, height: visibleHeight + 49))
         content.onCancel = { [weak self] in self?.accountPopover?.performClose(nil) }
         let list = AccountListView(frame: NSRect(x: 0, y: 0, width: 264, height: listHeight))
         list.onCancel = content.onCancel
@@ -1688,19 +1731,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         divider.isHidden = accounts.isEmpty
         content.addSubview(divider)
         let addGitHub = NativeButton(frame: NSRect(x: 8, y: visibleHeight + 9, width: 248, height: 32))
-        let addLocal = NativeButton(frame: NSRect(x: 8, y: visibleHeight + 45, width: 248, height: 32))
-        for (button, key, title, action) in [
-            (addGitHub, "accountAddGitHub", "Add GitHub account", #selector(addGitHubAccount)),
-            (addLocal, "accountAddLocal", "Add a local model", #selector(addLocalAccount))
-        ] {
-            button.key = key
-            button.title = L(title)
-            button.setAccessibilityLabel(button.title)
-            button.isBordered = false
-            button.target = self
-            button.action = action
-            content.addSubview(button)
-        }
+        addGitHub.key = "accountAddGitHub"
+        addGitHub.title = L("Add GitHub account")
+        addGitHub.setAccessibilityLabel(addGitHub.title)
+        addGitHub.isBordered = false
+        addGitHub.target = self
+        addGitHub.action = #selector(addGitHubAccount)
+        content.addSubview(addGitHub)
         let controller = NSViewController()
         controller.view = content
         let popover = NSPopover()
@@ -1753,17 +1790,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         action(path, ["username": username])
     }
     @objc func addAccount() {
-        guard let anchor = controls["connect"] else { return }
-        showAccountMenu(from: anchor)
+        openGitHubSetup(asAddingAccount: hasSavedAccounts)
     }
-    @objc func addGitHubAccount() { openGitHubSetup() }
-    func openGitHubSetup() {
-        guard !busy, !terminating, currentView != "starting" else { return }
-        if currentView == "device", addingAccount {
+    @objc func addGitHubAccount() { openGitHubSetup(asAddingAccount: true) }
+    func openGitHubSetup(asAddingAccount: Bool = true, force: Bool = false) {
+        guard !busy, !terminating, (!asAddingAccount || currentView != "starting") else { return }
+        if currentView == "device", addingAccount == asAddingAccount, !force, (!deviceCode.isEmpty || deviceLoading) {
             return
         }
         accountPopover?.close()
-        addingAccount = true
+        addingAccount = asAddingAccount
         currentView = "device"
         notice = ""
         deviceCode = ""
@@ -1773,9 +1809,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         let revision = deviceRevision
         deviceLoading = true
         render()
-        window.makeFirstResponder(controls["cancelAccount"])
+        window.makeFirstResponder(asAddingAccount ? controls["cancelAccount"] : nil)
         request("/api/start", body: [:]) { [weak self] value, error in
-            guard let self, self.deviceRevision == revision, self.addingAccount,
+            guard let self, self.deviceRevision == revision,
                   self.currentView == "device" else { return }
             self.deviceLoading = false
             if let value, error == nil,
@@ -1792,6 +1828,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
                 self.notice = error ?? "GitHub did not return a device code."
             }
             self.render()
+            if !self.addingAccount, self.controls["copy"]?.isHidden == false {
+                self.window.makeFirstResponder(self.controls["copy"])
+            }
         }
     }
     @objc func addLocalAccount() {
@@ -2046,13 +2085,31 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
     @objc func saveTray() { action("/api/settings", ["closeToTray": (controls["tray"] as? NSButton)?.state == .on]) }
     @objc func done() {
         if addingAccount { cancelAddAccount(); return }
-        deviceCode = ""
-        currentView = status["ready"] as? Bool == false ? "starting" : status["connected"] as? Bool == true ? "connected" : "idle"
         notice = ""
+        if status["ready"] as? Bool == false {
+            deviceCode = ""
+            currentView = "starting"
+        } else if status["connected"] as? Bool == true {
+            deviceCode = ""
+            currentView = "connected"
+        } else if hasSavedAccounts {
+            deviceCode = ""
+            currentView = "idle"
+        } else {
+            currentView = "device"
+            if deviceCode.isEmpty && !deviceLoading {
+                openGitHubSetup(asAddingAccount: false)
+                return
+            }
+        }
         render()
         window.makeFirstResponder(controls["settings"])
     }
     @objc func copyCode() {
+        if deviceCode.isEmpty {
+            openGitHubSetup(asAddingAccount: addingAccount, force: true)
+            return
+        }
         NSPasteboard.general.clearContents()
         if !NSPasteboard.general.setString((controls["code"] as? NSTextField)?.stringValue ?? "", forType: .string) { notice = "Could not write clipboard." }
         else { notice = "" }
