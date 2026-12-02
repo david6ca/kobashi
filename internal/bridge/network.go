@@ -19,22 +19,26 @@ import (
 )
 
 type upstreamRoute struct {
-	mu    sync.Mutex
-	local *url.URL
-	at    time.Time
+	mu           sync.Mutex
+	local        *url.URL
+	at           time.Time
+	sysProxy     *url.URL
+	sysProxyAt   time.Time
+	sysProxySet  bool
+	sessionCache tls.ClientSessionCache
 }
 
 func newHTTPClient() *http.Client {
-	route := &upstreamRoute{}
+	route := &upstreamRoute{sessionCache: tls.NewLRUClientSessionCache(64)}
 	tr := &http.Transport{
 		DialTLSContext: route.dialTLS,
 		DialContext:    (&net.Dialer{Timeout: 8 * time.Second, KeepAlive: 15 * time.Second}).DialContext,
-		MaxIdleConns:   32, MaxIdleConnsPerHost: 8, IdleConnTimeout: 90 * time.Second,
+		MaxIdleConns:   64, MaxIdleConnsPerHost: 16, IdleConnTimeout: 90 * time.Second,
 		ResponseHeaderTimeout: 2 * time.Minute, ForceAttemptHTTP2: false,
 	}
 	return &http.Client{Transport: &idleTransport{base: tr, timeout: 5 * time.Minute}}
 }
-func configuredProxy() (*url.URL, error) {
+func envProxy() (*url.URL, bool, error) {
 	for _, key := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"} {
 		if value := os.Getenv(key); value != "" {
 			if !strings.Contains(value, "://") {
@@ -42,31 +46,66 @@ func configuredProxy() (*url.URL, error) {
 			}
 			u, err := url.Parse(value)
 			if err != nil || u.Hostname() == "" {
-				return nil, fmt.Errorf("invalid %s proxy", key)
+				return nil, true, fmt.Errorf("invalid %s proxy", key)
 			}
 			if !contains([]string{"http", "https", "socks5", "socks5h"}, u.Scheme) {
-				return nil, fmt.Errorf("unsupported proxy scheme: %s", u.Scheme)
+				return nil, true, fmt.Errorf("unsupported proxy scheme: %s", u.Scheme)
 			}
-			return u, nil
+			return u, true, nil
 		}
+	}
+	return nil, false, nil
+}
+func configuredProxy() (*url.URL, error) {
+	if u, ok, err := envProxy(); ok || err != nil {
+		return u, err
 	}
 	return systemProxy()
 }
+func (r *upstreamRoute) cachedConfiguredProxy() (*url.URL, error) {
+	if u, ok, err := envProxy(); ok || err != nil {
+		return u, err
+	}
+	r.mu.Lock()
+	if r.sysProxySet && time.Since(r.sysProxyAt) < 15*time.Second {
+		u := r.sysProxy
+		r.mu.Unlock()
+		return u, nil
+	}
+	r.mu.Unlock()
+	u, err := systemProxy()
+	if err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	r.sysProxy, r.sysProxyAt, r.sysProxySet = u, time.Now(), true
+	r.mu.Unlock()
+	return u, nil
+}
+func (r *upstreamRoute) invalidateSystemProxy() {
+	r.mu.Lock()
+	r.sysProxy, r.sysProxySet = nil, false
+	r.mu.Unlock()
+}
 func (r *upstreamRoute) dialTLS(ctx context.Context, network, address string) (net.Conn, error) {
-	proxy, err := configuredProxy()
+	proxy, err := r.cachedConfiguredProxy()
 	if err != nil {
 		return nil, err
 	}
 	if proxy != nil {
 		log.Printf("request=%s route=configured_proxy scheme=%s host=%q target=%q", requestLogID(ctx), proxy.Scheme, proxy.Host, address)
-		return tunnelTLS(ctx, address, proxy, 8*time.Second)
+		conn, dialErr := tunnelTLSWithCache(ctx, address, proxy, 8*time.Second, r.sessionCache)
+		if dialErr != nil {
+			r.invalidateSystemProxy()
+		}
+		return conn, dialErr
 	}
 	r.mu.Lock()
 	local, at := r.local, r.at
 	r.mu.Unlock()
 	if local != nil && time.Since(at) < time.Minute {
 		log.Printf("request=%s route=cached_proxy scheme=%s host=%q target=%q", requestLogID(ctx), local.Scheme, local.Host, address)
-		conn, e := tunnelTLS(ctx, address, local, 8*time.Second)
+		conn, e := tunnelTLSWithCache(ctx, address, local, 8*time.Second, r.sessionCache)
 		if e == nil {
 			return conn, nil
 		}
@@ -78,7 +117,7 @@ func (r *upstreamRoute) dialTLS(ctx context.Context, network, address string) (n
 		r.mu.Unlock()
 	}
 	log.Printf("request=%s route=direct target=%q", requestLogID(ctx), address)
-	direct, err := tunnelTLS(ctx, address, nil, 2500*time.Millisecond)
+	direct, err := tunnelTLSWithCache(ctx, address, nil, 2500*time.Millisecond, r.sessionCache)
 	if err == nil {
 		return direct, nil
 	}
@@ -98,7 +137,7 @@ func (r *upstreamRoute) dialTLS(ctx context.Context, network, address string) (n
 	defer cancel()
 	for _, value := range candidates {
 		p, _ := url.Parse(value)
-		go func() { c, e := tunnelTLS(probeCtx, address, p, 2*time.Second); results <- result{p, c, e} }()
+		go func() { c, e := tunnelTLSWithCache(probeCtx, address, p, 2*time.Second, r.sessionCache); results <- result{p, c, e} }()
 	}
 	var found *url.URL
 	var connection net.Conn
@@ -122,6 +161,9 @@ func (r *upstreamRoute) dialTLS(ctx context.Context, network, address string) (n
 	return connection, nil
 }
 func tunnelTLS(ctx context.Context, address string, proxy *url.URL, timeout time.Duration) (net.Conn, error) {
+	return tunnelTLSWithCache(ctx, address, proxy, timeout, nil)
+}
+func tunnelTLSWithCache(ctx context.Context, address string, proxy *url.URL, timeout time.Duration, cache tls.ClientSessionCache) (net.Conn, error) {
 	bounded, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	host, _, err := net.SplitHostPort(address)
@@ -156,7 +198,7 @@ func tunnelTLS(ctx context.Context, address string, proxy *url.URL, timeout time
 		return nil, err
 	}
 	if proxy != nil && proxy.Scheme == "https" {
-		t := tls.Client(conn, &tls.Config{ServerName: proxy.Hostname(), MinVersion: tls.VersionTLS12})
+		t := tls.Client(conn, &tls.Config{ServerName: proxy.Hostname(), MinVersion: tls.VersionTLS12, ClientSessionCache: cache})
 		if err = t.HandshakeContext(bounded); err != nil {
 			return nil, err
 		}
@@ -189,7 +231,7 @@ func tunnelTLS(ctx context.Context, address string, proxy *url.URL, timeout time
 			}
 		}
 	}
-	secure := tls.Client(conn, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12})
+	secure := tls.Client(conn, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, ClientSessionCache: cache})
 	if err = secure.HandshakeContext(bounded); err != nil {
 		return nil, err
 	}

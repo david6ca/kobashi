@@ -517,9 +517,6 @@ func (m *modelRegistry) beginRound(waitCtx context.Context, awaiting bool) error
 	return nil
 }
 func (a *App) discover(ctx context.Context, force bool) ([]object, error) {
-	if s := a.snapshot(); s.LocalModel != "" {
-		return a.local.models(s.LocalModel), nil
-	}
 	a.discoveryMu.Lock()
 	defer a.discoveryMu.Unlock()
 	a.mu.RLock()
@@ -570,6 +567,11 @@ func (a *App) copilot(ctx context.Context, method, path string, body []byte) (*h
 	return a.copilotWithRetry(ctx, method, path, body, &retried)
 }
 func (a *App) copilotWithRetry(ctx context.Context, method, path string, body []byte, retried *bool) (*http.Response, error) {
+	var stream bool
+	var initiator, interactionType string
+	if len(body) > 0 {
+		stream, initiator, interactionType = inspectCopilotRequest(path, body)
+	}
 	for {
 		token, err := a.ensureToken(ctx)
 		if err != nil {
@@ -577,12 +579,10 @@ func (a *App) copilotWithRetry(ctx context.Context, method, path string, body []
 		}
 		h := headers(token)
 		if len(body) > 0 {
-			var flags struct{ Stream bool }
-			if json.Unmarshal(body, &flags) == nil && flags.Stream {
+			if stream {
 				h.Set("Accept", "text/event-stream")
 			}
 			if method == http.MethodPost {
-				initiator, interactionType := classifyCopilotRequest(path, body)
 				h.Set("X-Initiator", initiator)
 				if interactionType != "" {
 					h.Set("X-Interaction-Type", interactionType)

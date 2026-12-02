@@ -1,12 +1,10 @@
 package bridge
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"strings"
 )
 
@@ -283,56 +281,4 @@ func (custom localCustomTools) restoreStream(source io.Reader, output io.Writer)
 		err = errors.New("Local freeform response stream ended without a terminal event")
 	}
 	return &localCustomStreamError{err, responseID, sequence}
-}
-
-type localCustomStreamBody struct {
-	*io.PipeReader
-	source io.ReadCloser
-}
-
-func (body *localCustomStreamBody) Close() error {
-	return errors.Join(body.PipeReader.Close(), body.source.Close())
-}
-
-func (l *localManager) restoreCustomResponse(ctx context.Context, response *http.Response, custom localCustomTools) error {
-	if response.StatusCode != http.StatusOK {
-		return nil
-	}
-	response.Header.Del("Content-Length")
-	response.ContentLength = -1
-	if strings.HasPrefix(response.Header.Get("Content-Type"), "text/event-stream") {
-		source := response.Body
-		reader, writer := io.Pipe()
-		response.Body = &localCustomStreamBody{reader, source}
-		go func() {
-			defer source.Close()
-			defer writer.Close()
-			if err := custom.restoreStream(source, writer); err != nil && ctx.Err() == nil {
-				l.app.report(err)
-				streamError := &localCustomStreamError{err: err, responseID: "resp_local_tool_error"}
-				errors.As(err, &streamError)
-				event := object{"type": "response.failed", "sequence_number": streamError.sequence,
-					"response": object{"id": streamError.responseID, "object": "response", "status": "failed", "output": []any{},
-						"error": object{"code": "invalid_local_tool_response", "message": err.Error()}}}
-				io.WriteString(writer, "event: response.failed\ndata: "+string(jsonBytes(event))+"\n\n")
-			}
-		}()
-		return nil
-	}
-	data, err := readResponse(response, 256<<20)
-	if err != nil {
-		return err
-	}
-	var result object
-	if err := json.Unmarshal(data, &result); err != nil {
-		return fmt.Errorf("Invalid local Responses API output: %w", err)
-	}
-	if result == nil {
-		return errors.New("Local Responses API output must be a JSON object")
-	}
-	if err := custom.restoreResponse(result); err != nil {
-		return err
-	}
-	response.Body = io.NopCloser(strings.NewReader(string(jsonBytes(result))))
-	return nil
 }

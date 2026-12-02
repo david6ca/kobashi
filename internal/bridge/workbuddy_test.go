@@ -165,78 +165,56 @@ func TestWorkBuddyRejectsBadConfigAndRollsBackFailedSave(t *testing.T) {
 
 func TestWorkBuddyProxyStreamingToolsAndIndependentSwitch(t *testing.T) {
 	stream := "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"ready\",\"arguments\":\"{}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
-	for _, local := range []bool{false, true} {
-		t.Run(map[bool]string{false: "github", true: "local"}[local], func(t *testing.T) {
-			calls := 0
-			a := workBuddyTestApp(t, func(r *http.Request) (*http.Response, error) {
-				calls++
-				var body object
-				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-					t.Fatal(err)
-				}
-				if body["model"] != defaultClaude || r.URL.Path != "/chat/completions" || body["stream"] != true || len(arr(body["tools"])) != 1 || len(arr(body["messages"])) != 3 ||
-					r.Header.Get("Authorization") != "Bearer workbuddy-test-bearer" {
-					t.Fatal("WorkBuddy lost routing, tool history or upstream authentication")
-				}
-				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(stream))}, nil
-			})
-			if local {
-				engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					calls++
-					var body object
-					_ = json.NewDecoder(r.Body).Decode(&body)
-					if body["model"] != "qwen3-4b" || r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer local-test-secret" || len(arr(body["tools"])) != 1 {
-						t.Error("local model was not routed through the native engine")
-					}
-					w.Header().Set("Content-Type", "text/event-stream")
-					_, _ = io.WriteString(w, stream)
-				}))
-				defer engine.Close()
-				a.state.LocalModel = "qwen3-4b"
-				a.local.endpoint, a.local.secret = engine.URL, "local-test-secret"
-			}
-			a.state.WorkBuddy = true
-			body := `{"model":"kobashi","stream":true,"messages":[{"role":"user","content":"ready"},{"role":"assistant","tool_calls":[{"id":"prior","type":"function","function":{"name":"ready","arguments":"{}"}}]},{"role":"tool","tool_call_id":"prior","content":"ok"}],"tools":[{"type":"function","function":{"name":"ready","parameters":{"type":"object"}}}]}`
-			selected := workBuddyModelPrefix + defaultClaude
-			if local {
-				selected = workBuddyModelPrefix + "qwen3-4b"
-			}
-			body = strings.Replace(body, `"kobashi"`, `"`+selected+`"`, 1)
-			w := httptest.NewRecorder()
-			a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", body))
-			if w.Code != 200 || !strings.Contains(w.Body.String(), `"tool_calls"`) || !strings.Contains(w.Body.String(), "[DONE]") || calls != 1 {
-				t.Fatal("stream or tool call was lost", w.Code, w.Body.String())
-			}
-			w = httptest.NewRecorder()
-			a.copilotApp(w, copilotRequest("POST", "/v1/chat/completions", body))
-			if w.Code != 401 || calls != 1 {
-				t.Fatal("WorkBuddy enabled the Copilot endpoint")
-			}
-			for _, fixture := range []struct {
-				method, path, key, origin string
-				code                      int
-			}{
-				{"GET", "/v1/models", "PROXY_MANAGED", "", 200},
-				{"POST", "/v1/chat/completions", "wrong", "", 401},
-				{"POST", "/v1/chat/completions", "PROXY_MANAGED", "https://foreign.example", 403},
-				{"POST", "/v1/responses", "PROXY_MANAGED", "", 404},
-			} {
-				r := copilotRequest(fixture.method, fixture.path, body)
-				r.Header.Set("Authorization", "Bearer "+fixture.key)
-				r.Header.Set("Origin", fixture.origin)
-				w = httptest.NewRecorder()
-				a.workBuddy(w, r)
-				if w.Code != fixture.code {
-					t.Fatal("WorkBuddy endpoint boundary failed", fixture, w.Code)
-				}
-			}
-			a.state.WorkBuddy = false
-			w = httptest.NewRecorder()
-			a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", body))
-			if w.Code != 401 || calls != 1 {
-				t.Fatal("disabled WorkBuddy endpoint accepted inference")
-			}
-		})
+	calls := 0
+	a := workBuddyTestApp(t, func(r *http.Request) (*http.Response, error) {
+		calls++
+		var body object
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if body["model"] != defaultClaude || r.URL.Path != "/chat/completions" || body["stream"] != true || len(arr(body["tools"])) != 1 || len(arr(body["messages"])) != 3 ||
+			r.Header.Get("Authorization") != "Bearer workbuddy-test-bearer" {
+			t.Fatal("WorkBuddy lost routing, tool history or upstream authentication")
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(stream))}, nil
+	})
+	a.state.WorkBuddy = true
+	body := `{"model":"kobashi","stream":true,"messages":[{"role":"user","content":"ready"},{"role":"assistant","tool_calls":[{"id":"prior","type":"function","function":{"name":"ready","arguments":"{}"}}]},{"role":"tool","tool_call_id":"prior","content":"ok"}],"tools":[{"type":"function","function":{"name":"ready","parameters":{"type":"object"}}}]}`
+	selected := workBuddyModelPrefix + defaultClaude
+	body = strings.Replace(body, `"kobashi"`, `"`+selected+`"`, 1)
+	w := httptest.NewRecorder()
+	a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", body))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"tool_calls"`) || !strings.Contains(w.Body.String(), "[DONE]") || calls != 1 {
+		t.Fatal("stream or tool call was lost", w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	a.copilotApp(w, copilotRequest("POST", "/v1/chat/completions", body))
+	if w.Code != 401 || calls != 1 {
+		t.Fatal("WorkBuddy enabled the Copilot endpoint")
+	}
+	for _, fixture := range []struct {
+		method, path, key, origin string
+		code                      int
+	}{
+		{"GET", "/v1/models", "PROXY_MANAGED", "", 200},
+		{"POST", "/v1/chat/completions", "wrong", "", 401},
+		{"POST", "/v1/chat/completions", "PROXY_MANAGED", "https://foreign.example", 403},
+		{"POST", "/v1/responses", "PROXY_MANAGED", "", 404},
+	} {
+		r := copilotRequest(fixture.method, fixture.path, body)
+		r.Header.Set("Authorization", "Bearer "+fixture.key)
+		r.Header.Set("Origin", fixture.origin)
+		w = httptest.NewRecorder()
+		a.workBuddy(w, r)
+		if w.Code != fixture.code {
+			t.Fatal("WorkBuddy endpoint boundary failed", fixture, w.Code)
+		}
+	}
+	a.state.WorkBuddy = false
+	w = httptest.NewRecorder()
+	a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", body))
+	if w.Code != 401 || calls != 1 {
+		t.Fatal("disabled WorkBuddy endpoint accepted inference")
 	}
 }
 

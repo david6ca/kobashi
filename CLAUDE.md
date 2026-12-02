@@ -43,7 +43,7 @@ The app title, logo, and product version are absent from macOS content.
 Settings is a borderless 32-point gear in a native unified toolbar with top
 padding, on the same row as the native window controls. Body content uses
 28-point side margins aligned with the native chrome's visible icon edges.
-The connected main screen uses 400×347 content; Settings use 400×220 and local model setup uses 400×212; GitHub device setup uses 400×232.
+The connected main screen uses 400×347 content; Settings use 400×220; GitHub device setup uses 400×232.
 The compact account area ends at 91 points. Client rows are 44 points tall,
 with 20-point visible switch gaps. Glass top and bottom padding is 24 points
 for icon tiles and 28 points for switches; client icons and the account icon

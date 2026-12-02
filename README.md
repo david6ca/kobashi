@@ -1,6 +1,6 @@
 # Kobashi
 
-Route Claude Code, OpenAI Codex, GitHub Copilot, WorkBuddy, and Google Antigravity through GitHub Copilot or managed local models.
+Route Claude Code, OpenAI Codex, GitHub Copilot, WorkBuddy, and Google Antigravity through GitHub Copilot.
 
 Kobashi is a local bridge that lets [Claude Code](https://www.anthropic.com/claude-code), [OpenAI Codex](https://openai.com/index/introducing-gpt-5-3-codex/), and the [GitHub Copilot app](https://github.com/github/app) use your existing GitHub Copilot subscription instead of separate Anthropic or OpenAI API keys. The Copilot app can keep its own GitHub login while using the account connected to Kobashi for model inference.
 
@@ -36,7 +36,7 @@ Kobashi; the upgrade never stops your active connection automatically.
 ## How It Works
 
 1. **Double-click** the app — a native Win32 window opens on Windows, or a Cocoa window on macOS
-2. **Click Not Connected** — on macOS, choose **Add GitHub account** for GitHub device authorization, or **Add a local model** for local setup. After connecting, **Connected** opens the account menu. Windows retains its GitHub sign-in flow.
+2. **Click Not Connected** — on macOS, choose **Add GitHub account** for GitHub device authorization. After connecting, **Connected** opens the account menu. Windows retains its GitHub sign-in flow.
 3. **Toggle the clients** — enable Claude, Codex, Copilot, WorkBuddy, and/or Google Antigravity
 4. **Connect your clients** — Kobashi auto-configures `~/.claude/settings.json` and `~/.codex/`. Enabling Copilot registers its provider when the app is available and automatically connects eligible idle local sessions; no preselected session is required.
 
@@ -86,93 +86,16 @@ Japanese, Korean, German, French, Brazilian Portuguese, Spanish, Arabic, Hindi,
 Russian, and Vietnamese. Changes apply immediately and are saved across launches.
 **Privacy Statement** opens the bundled statement offline from the macOS app menu or Windows tray menu.
 
-### Local models on Mac
-
-On Apple Silicon with macOS 15 or later, choose **Add a local model** from the account menu, select a
-model and click **Add**. The recommended model is selected automatically
-using the Mac's available memory: Qwen3-Coder 30B, then Qwen3 8B, then Qwen3 4B.
-Models meeting the total-memory requirement remain selectable for download
-even when other apps currently use too much memory. A warning asks you to free
-memory before starting; runtime memory limits still apply.
-**Add GitHub account** opens the device-authorization page, with Back to cancel.
-
-Kobashi bundles a pinned native llama.cpp engine with Metal acceleration. No
-Python, pip, oMLX, Ollama or separately installed inference app is required.
-Models are downloaded as GGUF data from pinned Hugging Face revisions and checked
-against SHA-256. Interrupted downloads resume; verified files are reused.
-The ordinary and App Store Mac builds include the same native engine. The App
-Store build never downloads runtime code. Source builds stage the engine with
-`go run ./cmd/app-store-runtime --home /absolute/disposable/build-home`.
-
-Setup runs in the background with byte progress, cancellation and retry. The
-current source stays selected until the new model is ready. Existing MLX files
-are retained but cannot be loaded by llama.cpp; adding the same model downloads
-its corresponding GGUF without deleting the old files.
-
-Local models appear alongside saved GitHub accounts and can power Claude, Codex,
-and Copilot. The selected model uses llama.cpp `q4_0` compression for both K and V caches. Local
-inference never falls back to a cloud model. Existing client logins are preserved.
-Codex may need a full restart to reload its model picker after the first setup.
-Local Codex catalogs retain the supported `freeform` patch-tool type; `function`
-is not a valid `apply_patch_tool_type` and prevents the client from starting.
-For local Responses API requests, Kobashi translates Codex freeform tools into
-JSON functions with a string `input`, then restores custom tool calls and their
-streaming events. Tool history and results are translated for subsequent turns.
-Codex still executes `apply_patch` under its own sandbox and approval policy;
-the bridge never executes model-generated patches. Small models can still emit
-invalid tool arguments, which are reported as errors rather than executed.
-Context defaults use conservative, per-model recommendations based on total RAM
-and the current 4-bit KV configuration. Saved slider choices always take precedence.
-Client prompt budgets reserve 4,096 tokens for replies; system instructions, tool
-definitions, and chat templates also count toward the context limit.
-
-| Total RAM | Qwen3 4B | Qwen3 8B | Qwen3-Coder 30B |
-| --- | ---: | ---: | ---: |
-| 8–15 GB | 8,192 | Unavailable | Unavailable |
-| 16–23 GB | 32,768 | 40,960 | Unavailable |
-| 24–31 GB | 65,536 | 40,960 | Unavailable |
-| 32–47 GB | 131,072 | 40,960 | 16,384 |
-| 48–63 GB | 131,072 | 40,960 | 65,536 |
-| 64–95 GB | 262,144 | 40,960 | 131,072 |
-| 96+ GB | 262,144 | 40,960 | 262,144 |
-
-RAM tiers use binary gigabytes (GiB). These are starting points, not measured
-maximums or guarantees: model weights, prefill, other apps, and memory pressure
-also consume RAM. The heavier 30B model leaves less room for KV on smaller Macs.
-
-With a local model connected, adjust the context slider in the account card's
-token-usage area. Switching accounts selects that model's independent setting;
-GitHub accounts retain their normal credit-usage display.
-Each model's token capacity is saved separately in `~/.kobashi/local-context.json`,
-independently of accounts and downloaded models. The discrete choices range from
-8,192 to the model's native limit: 40,960 for Qwen3 8B, or 262,144 for Qwen3 4B
-and Qwen3-Coder 30B. Larger contexts use more memory and may be slower; the native
-limit is not a guarantee that your Mac can fit a full request. The slider's help
-shows the RAM-based recommendation; **Context · recommended** marks that value
-when selected. Recommendations do not overwrite existing manual choices.
-
-Changing the slider rebuilds the native engine's context allocation only while
-no request is running. A busy request keeps its original engine and capacity;
-retry after it finishes. If the replacement fails, Kobashi attempts to
-restore the previous engine and keeps the saved capacity unchanged. Kobashi
-and coding clients are never restarted automatically. Codex may need a restart
-to reload its cached model catalog. Both K and V remain quantized at 4-bit.
-
-Models and engine logs are stored under `~/.kobashi/local`. Removing a local
-account keeps its downloads. Local inference remains Apple Silicon/macOS 15+;
-Windows and Intel Macs retain GitHub Copilot sources.
-
 ### WorkBuddy
 
 Enable **WorkBuddy** in Kobashi to synchronize the active account's available
 models into `~/.workbuddy/models.json`. WorkBuddy's custom model picker shows the
-actual names such as **GPT-6.2 Astra**, **GPT-6.2 Sol**, or the selected
-local model. Select the model you want in WorkBuddy. URLs, keys, supported image
+actual names such as **GPT-6.2 Astra** or **GPT-6.2 Sol**. Select the model you want in WorkBuddy. URLs, keys, supported image
 input, reasoning options, and token limits are configured by the app.
 The App Store build asks for the WorkBuddy configuration folder on first use.
 
 The catalog updates automatically while enabled, including after switching
-Kobashi accounts or local models. Models explicitly edited in WorkBuddy and
+Kobashi accounts. Models explicitly edited in WorkBuddy and
 unrelated providers are preserved. Named models route to that exact model;
 unavailable selections report an error rather than falling back to another one.
 Kobashi is the provider, not a model: there is no Kobashi/Auto model.
@@ -187,7 +110,7 @@ The independent loopback endpoint is `http://127.0.0.1:18926/v1`
 (`18926 + N` with `--port-offset N`), with placeholder key `PROXY_MANAGED`.
 WorkBuddy uses Chat Completions. Kobashi translates Requests and Responses
 for Responses-only models, including streaming, function calls/results, images,
-and reasoning effort. Chat-compatible and local models keep their native route.
+and reasoning effort. Chat-compatible models keep their native route.
 
 Turning the switch off, disconnecting, or quitting restores managed entries and
 preserves later user edits. The enabled preference survives restarts. Keep
@@ -218,8 +141,8 @@ preserving unrelated user settings.
 
 Click anywhere on **Connected** or its arrow to see saved accounts. The current
 account has a green check. Click an account to switch; hover a row to reveal its
-**X** remove button. Keyboard focus also reveals the remove button. **Add GitHub account** and **Add a local model**
-appear below a divider. GitHub sign-in and local model setup open separate pages
+**X** remove button. Keyboard focus also reveals the remove button. **Add GitHub account**
+appears below a divider. GitHub sign-in opens a separate page
 without disconnecting the current account. Cancel leaves that connection unchanged.
 Signing in again to the same username updates its saved credential, not the list
 count. Switching accounts preserves the Claude, Codex, and Copilot toggles.
@@ -282,8 +205,8 @@ tray icon or register startup.
 
 ## Requirements
 
-- **macOS 13+** (Apple Silicon or Intel) or **Windows 10/11** (x64)
-- **GitHub Copilot subscription** for GitHub sources, or an **Apple Silicon Mac with macOS 15+** for local models
+- **macOS 13+** (Apple Silicon) or **Windows 10/11** (x64)
+- **GitHub Copilot subscription**
 - **Claude Code**, **OpenAI Codex** CLI / VS Code extension, or **GitHub Copilot app** with BYOK support
 
 ## Features
@@ -646,7 +569,7 @@ happen only in that copy, which is removed after success or failure.
 The app version comes only from `package.json`, which contains product metadata,
 and is embedded in the binaries
 and platform metadata without modifying source files. macOS packaging builds
-both Apple Silicon and Intel bridge binaries and a universal Cocoa executable.
+the Apple Silicon (`arm64`) bridge binary and Cocoa executable.
 Windows assembly manifests pad the version to four numeric components
 (for example, `1.0` becomes `1.0.0.0`); each component must be between 0 and 65535.
 

@@ -224,11 +224,10 @@ func TestPublishAppReplacesBundleAndPreservesWindowsRelease(t *testing.T) {
 		"Kobashi.app/Contents/obsolete.txt": "obsolete",
 	})
 	bundle := map[string]string{
-		"Kobashi.app/Contents/Info.plist":                      "plist",
+		"Kobashi.app/Contents/Info.plist":                  "plist",
 		"Kobashi.app/Contents/MacOS/Kobashi":               "cocoa",
-		"Kobashi.app/Contents/Resources/AppIcon.icns":          "icon",
+		"Kobashi.app/Contents/Resources/AppIcon.icns":      "icon",
 		"Kobashi.app/Contents/Resources/bin/kobashi-arm64": "arm64",
-		"Kobashi.app/Contents/Resources/bin/kobashi-x64":   "x64",
 	}
 	writeReleaseFixture(t, scratch, bundle)
 	built := filepath.Join(scratch, "Kobashi.app")
@@ -419,34 +418,3 @@ func TestReplaceArtifactKeepsRecoveryCopyWhenRollbackFails(t *testing.T) {
 	}
 }
 
-func TestPublishNativeRuntimeAliasesStayInsideApp(t *testing.T) {
-	root := t.TempDir()
-	app := filepath.Join(root, "built", "Kobashi.app")
-	runtimeDir := filepath.Join(app, "Contents", "Resources", "Runtime")
-	if err := os.MkdirAll(runtimeDir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(runtimeDir, "libengine.1.0.dylib"), []byte("native-library"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink("libengine.1.0.dylib", filepath.Join(runtimeDir, "libengine.1.dylib")); err != nil {
-		t.Fatal(err)
-	}
-	dist := filepath.Join(root, "dist")
-	if err := publish(dist, app, "Kobashi.app"); err != nil {
-		t.Fatal(err)
-	}
-	alias := filepath.Join(dist, "Kobashi.app", "Contents", "Resources", "Runtime", "libengine.1.dylib")
-	if link, err := os.Readlink(alias); err != nil || link != "libengine.1.0.dylib" {
-		t.Fatal("native alias was not preserved", link, err)
-	}
-	if err := os.Symlink("../../../../outside.dylib", filepath.Join(runtimeDir, "escape.dylib")); err != nil {
-		t.Fatal(err)
-	}
-	if err := publish(dist, app, "Kobashi.app"); err == nil {
-		t.Fatal("external runtime symlink accepted")
-	}
-	if _, err := os.ReadFile(alias); err != nil {
-		t.Fatal("failed publication damaged existing app", err)
-	}
-}

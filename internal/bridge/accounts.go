@@ -38,11 +38,6 @@ func publicAccounts(s session) []object {
 		result = append(result, object{"username": account.Username,
 			"selected": s.active() && strings.EqualFold(account.Username, s.Username)})
 	}
-	for _, id := range s.LocalModels {
-		if model, ok := findLocalModel(id); ok {
-			result = append(result, object{"username": "local:" + id, "displayName": model.Name, "provider": "local", "selected": s.LocalModel == id})
-		}
-	}
 	return result
 }
 
@@ -55,7 +50,7 @@ func (a *App) saveVerifiedAccount(token, username, method string, value object) 
 	}
 	next := previous
 	next.Accounts = upsertAccount(savedAccounts(previous), account{Token: token, Username: username, Method: method})
-	sameAccount := previous.LocalModel == "" && strings.EqualFold(previous.Username, username)
+	sameAccount := strings.EqualFold(previous.Username, username)
 	if sameAccount {
 		// Reauthorization refreshes credentials for the same identity. Requests
 		// already sent keep their own headers; retries may use the new token.
@@ -94,9 +89,6 @@ func (a *App) switchAccount(ctx context.Context, username string) (object, error
 	if username == "" {
 		return nil, errors.New("account username is required")
 	}
-	if strings.HasPrefix(username, "local:") {
-		return a.local.switchModel(ctx, strings.TrimPrefix(username, "local:"))
-	}
 	s := a.snapshot()
 	for _, account := range savedAccounts(s) {
 		if strings.EqualFold(account.Username, username) {
@@ -112,9 +104,6 @@ func (a *App) switchAccount(ctx context.Context, username string) (object, error
 func (a *App) deleteAccount(username string) error {
 	if username == "" {
 		return errors.New("account username is required")
-	}
-	if strings.HasPrefix(username, "local:") {
-		return a.local.deleteModel(strings.TrimPrefix(username, "local:"))
 	}
 	s := a.snapshot()
 	next := []account{}

@@ -109,32 +109,24 @@ func (a *App) injectCodex() error {
 			}
 		} else {
 	*/
-	if state.LocalModel != "" {
-		if err := a.local.writeCatalog(state.LocalModel); err != nil {
+	a.models.setAccount(state.Token)
+	if len(a.models.visible()) == 0 {
+		if err := a.models.ensureSession(a.ctx); err != nil {
 			return err
 		}
-	} else {
-		a.models.setAccount(state.Token)
-		if len(a.models.visible()) == 0 {
-			if err := a.models.ensureSession(a.ctx); err != nil {
-				return err
-			}
-			a.models.wg.Wait()
-		}
+		a.models.wg.Wait()
 	}
 	if a.ctx.Err() != nil {
 		return a.ctx.Err()
 	}
-	if current := a.snapshot(); current.Token != state.Token || current.LocalModel != state.LocalModel || !current.Codex {
+	if current := a.snapshot(); current.Token != state.Token || !current.Codex {
 		// || current.RemoteURL != state.RemoteURL || current.RemoteToken != state.RemoteToken
 		return errors.New("account changed during Codex preparation")
 	}
 	// if state.RemoteURL == "" {
-	if state.LocalModel == "" {
-		a.models.mu.Lock()
-		a.models.persistLocked()
-		a.models.mu.Unlock()
-	}
+	a.models.mu.Lock()
+	a.models.persistLocked()
+	a.models.mu.Unlock()
 	// }
 	if err := os.MkdirAll(a.options.CodexHome, 0700); err != nil {
 		return err
@@ -150,11 +142,7 @@ func (a *App) injectCodex() error {
 				source = []byte(restoreConfig(string(source), "", a.path("codex-model-catalog.json")))
 			}
 		}
-		configured := restoreLocalModelConfig(string(source), string(backup))
-		if state.LocalModel != "" {
-			configured = injectLocalModelConfig(configured, state.LocalModel)
-		}
-		return configEdit{[]byte(injectConfig(configured, a.options.Ports.Codex, a.path("codex-model-catalog.json"))), save}, nil
+		return configEdit{[]byte(injectConfig(string(source), a.options.Ports.Codex, a.path("codex-model-catalog.json"))), save}, nil
 	})
 	if err != nil {
 		return err
@@ -181,7 +169,7 @@ func (a *App) restoreCodex() error {
 			}
 			return configEdit{data: backup}, nil
 		}
-		restored := restoreConfig(restoreLocalModelConfig(string(live), string(backup)), string(backup), a.path("codex-model-catalog.json"))
+		restored := restoreConfig(string(live), string(backup), a.path("codex-model-catalog.json"))
 		return configEdit{data: []byte(restored)}, nil
 	})
 	if err != nil {

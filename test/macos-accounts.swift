@@ -31,14 +31,6 @@ class AccountCheckDelegate: AppDelegate {
         case "/api/status": result = fixture
         case "/api/settings": result = ["closeToTray": true]
         case "/api/start": result = ["user_code": "ABCD-EFGH", "device_code": "mock-device", "verification_uri": "https://github.com/login/device"]
-        case "/api/local/models": result = ["supported": true, "recommended": "qwen3-8b", "models": [
-            ["id": "qwen3-4b", "name": "Qwen3 4B", "bytes": 2500000000, "available": true],
-            ["id": "qwen3-8b", "name": "Qwen3 8B", "bytes": 5000000000, "recommended": true, "available": true],
-            ["id": "qwen3-coder-30b", "name": "Qwen3-Coder 30B", "bytes": 18000000000,
-             "available": true, "warning": "Free memory before starting this model"]
-        ]]
-        case "/api/local/add": fixture["local"] = ["model": body?["model"] ?? "", "stage": "Downloading", "downloaded": 500000000, "total": 2500000000]
-        case "/api/local/cancel": fixture["local"] = ["stage": "Paused"]
         case "/api/accounts/switch":
             let username = body?["username"] as? String ?? ""
             fixture["username"] = username
@@ -126,7 +118,6 @@ class AccountCheckDelegate: AppDelegate {
                   "Pending bridge work permits browsing but keeps account mutations disabled")
             self.accountAction("/api/accounts/delete", "first")
             self.addGitHubAccount()
-            self.addLocalAccount()
             check(self.requests.isEmpty && !self.addingAccount && self.accountPopover?.isShown == true,
                   "Busy account actions cannot switch, delete, or leave the current operation")
             self.busy = false

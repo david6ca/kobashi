@@ -193,22 +193,6 @@ func TestAccountsBusyDeviceLoginRedeemsOnlyOnce(t *testing.T) {
 	}
 }
 
-func TestAccountsBusyAddPreservesLocalProviderAndSetup(t *testing.T) {
-	a := testApp(t, accountTestTransport)
-	a.state = session{LocalModel: "qwen3-4b", LocalModels: []string{"qwen3-4b"}, Codex: true}
-	canceled := false
-	a.local.cancel = func() { canceled = true }
-	a.routes.RLock()
-	result := controlCall(a, "/api/token-login", object{"token": "second-secret"})
-	a.routes.RUnlock()
-	if result.Code != 200 || canceled || a.snapshot().LocalModel != "qwen3-4b" || !a.snapshot().Codex {
-		t.Fatal("adding GitHub changed the local provider or preparation", result.Body.String())
-	}
-	if s := readSavedAccounts(t, a); len(s.Accounts) != 1 || s.Accounts[0].Username != "second" || s.LocalModel != "qwen3-4b" {
-		t.Fatal("GitHub account was not saved alongside the local provider")
-	}
-}
-
 func TestAccountsBusyReauthorizationAndSaveFailure(t *testing.T) {
 	for _, failSave := range []bool{false, true} {
 		t.Run(map[bool]string{false: "reauthorize", true: "save failure"}[failSave], func(t *testing.T) {
