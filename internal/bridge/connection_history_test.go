@@ -26,7 +26,7 @@ func connectionHistoryFixture() object {
 }
 
 func TestConnectionHistoryRecovery(t *testing.T) {
-	for _, client := range []string{"Codex", "Copilot"} {
+	for _, client := range []string{"Codex"} {
 		for _, path := range []string{"/v1/responses", "/v1/responses/compact"} {
 			for _, rejectAgain := range []bool{false, true} {
 				t.Run(client+path+map[bool]string{false: "/recovered", true: "/terminal"}[rejectAgain], func(t *testing.T) {
@@ -68,7 +68,7 @@ func TestConnectionHistoryRecovery(t *testing.T) {
 						}
 						return successfulProbe(), nil
 					})
-					a.state = session{Token: "account", Codex: true, Copilot: true}
+					a.state = session{Token: "account", Codex: true, Antigravity: true}
 					a.bearer, a.expiry = "valid", float64(time.Now().Add(time.Hour).Unix())
 					a.models.sessionStarted = true
 					w := httptest.NewRecorder()
@@ -77,7 +77,7 @@ func TestConnectionHistoryRecovery(t *testing.T) {
 						a.codex(w, r)
 					} else {
 						r.Header.Set("Authorization", "Bearer PROXY_MANAGED")
-						a.copilotApp(w, r)
+						a.antigravity(w, r)
 					}
 					if calls != 2 || a.bearer != "valid" {
 						t.Fatalf("calls=%d, credential invalidated=%t", calls, a.bearer != "valid")

@@ -329,7 +329,7 @@ func TestLocalContextSettingsLoadErrorsAreVisible(t *testing.T) {
 }
 func TestLocalProxyIsolationAndStreaming(t *testing.T) {
 	a := localTestApp(t)
-	a.state = session{LocalModel: "qwen3-4b", Username: "Qwen3 4B", Method: "local", Codex: true, Claude: true, Copilot: true}
+	a.state = session{LocalModel: "qwen3-4b", Username: "Qwen3 4B", Method: "local", Codex: true, Claude: true, Antigravity: true}
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer local-secret" || r.Header.Get("Cookie") != "" || r.Header.Get("X-Github-Token") != "" {
 			t.Error("credentials leaked", r.Header)
@@ -348,7 +348,7 @@ func TestLocalProxyIsolationAndStreaming(t *testing.T) {
 	for _, c := range []struct {
 		handler     http.HandlerFunc
 		path, model string
-	}{{a.codex, "/v1/responses", "qwen3-4b"}, {a.copilotApp, "/v1/chat/completions", "qwen3-4b"}, {a.claude, "/v1/messages", "claude-sonnet-4-6"}} {
+	}{{a.codex, "/v1/responses", "qwen3-4b"}, {a.antigravity, "/v1/chat/completions", "qwen3-4b"}, {a.claude, "/v1/messages", "claude-sonnet-4-6"}} {
 		req := httptest.NewRequest("POST", c.path, strings.NewReader(string(jsonBytes(object{"model": c.model, "stream": true}))))
 		req.Header.Set("Authorization", "Bearer PROXY_MANAGED")
 		req.Header.Set("Cookie", "private")
@@ -488,7 +488,7 @@ notify = ["custom"]
 		t.Fatal("Claude was not configured", err)
 	}
 	a.mu.Lock()
-	a.state.Copilot = true
+	a.state.Antigravity = true
 	a.mu.Unlock()
 	parameters := object{"type": "object", "properties": object{"value": object{"type": "string"}}, "required": []any{"value"}}
 	tests := []struct {
@@ -499,7 +499,7 @@ notify = ["custom"]
 	}{
 		{"Codex", "/v1/responses", a.codex, object{"model": m.ID, "input": "Call kobashi_ready with value ready.", "tools": []any{object{"type": "function", "name": "kobashi_ready", "description": "Readiness check", "parameters": parameters}}, "tool_choice": "required", "max_output_tokens": 128, "stream": true}, "response.completed"},
 		{"Claude", "/v1/messages", a.claude, object{"model": "claude-sonnet-4-6", "messages": []any{object{"role": "user", "content": "Call kobashi_ready with value ready."}}, "tools": []any{object{"name": "kobashi_ready", "description": "Readiness check", "input_schema": parameters}}, "tool_choice": object{"type": "tool", "name": "kobashi_ready"}, "max_tokens": 128, "stream": true}, "message_stop"},
-		{"Copilot", "/v1/chat/completions", a.copilotApp, object{"model": m.ID, "messages": []any{object{"role": "user", "content": "Call kobashi_ready with value ready."}}, "tools": []any{object{"type": "function", "function": object{"name": "kobashi_ready", "description": "Readiness check", "parameters": parameters}}}, "tool_choice": "required", "max_tokens": 128, "stream": true}, "[DONE]"},
+		{"Antigravity", "/v1/chat/completions", a.antigravity, object{"model": m.ID, "messages": []any{object{"role": "user", "content": "Call kobashi_ready with value ready."}}, "tools": []any{object{"type": "function", "function": object{"name": "kobashi_ready", "description": "Readiness check", "parameters": parameters}}}, "tool_choice": "required", "max_tokens": 128, "stream": true}, "[DONE]"},
 	}
 	for _, test := range tests {
 		test.body["temperature"] = 0
@@ -508,7 +508,7 @@ notify = ["custom"]
 			test.body["instructions"] = localProbeInstructions
 		case "Claude":
 			test.body["system"] = localProbeInstructions
-		case "Copilot":
+		case "Antigravity":
 			test.body["messages"] = append([]any{object{"role": "system", "content": localProbeInstructions}}, arr(test.body["messages"])...)
 		}
 		req := httptest.NewRequest("POST", test.path, strings.NewReader(string(jsonBytes(test.body)))).WithContext(ctx)
@@ -559,7 +559,7 @@ notify = ["custom"]
 			}
 			follow["tool_choice"] = object{"type": "none"}
 			follow["messages"] = append(arr(test.body["messages"]), object{"role": "assistant", "content": []any{object{"type": "tool_use", "id": callID, "name": "kobashi_ready", "input": input}}}, object{"role": "user", "content": []any{object{"type": "tool_result", "tool_use_id": callID, "content": "ready"}}})
-		case "Copilot":
+		case "Antigravity":
 			follow["messages"] = append(arr(test.body["messages"]), object{"role": "assistant", "tool_calls": []any{object{"id": callID, "type": "function", "function": object{"name": "kobashi_ready", "arguments": arguments}}}}, object{"role": "tool", "tool_call_id": callID, "content": "ready"})
 		}
 		req = httptest.NewRequest("POST", test.path, strings.NewReader(string(jsonBytes(follow)))).WithContext(ctx)
@@ -606,7 +606,7 @@ notify = ["custom"]
 	}
 	t.Log("Idle context replacement and persistence-failure rollback passed")
 	a.mu.Lock()
-	a.state.Copilot = false
+	a.state.Antigravity = false
 	a.mu.Unlock()
 	if err = a.disconnect(); err != nil {
 		t.Fatal(err)

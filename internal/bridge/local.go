@@ -415,16 +415,7 @@ func (l *localManager) activate(ctx context.Context, id string) (result error) {
 			}
 			result = errors.Join(result, l.app.saveSession())
 		}
-		l.app.copilotRouting = copilotRouting{}
 	}()
-	if previous.Copilot {
-		if err := l.app.restoreCopilot(); err != nil {
-			if errors.Is(err, errCopilotSessionBusy) {
-				return errLocalBusy
-			}
-			return fmt.Errorf("Wait for Copilot to become idle: %w", err)
-		}
-	}
 	runtimeAttempted = true
 	if err := l.startRuntime(ctx, id); err != nil {
 		return err
@@ -458,7 +449,6 @@ func (l *localManager) activate(ctx context.Context, id string) (result error) {
 	l.app.accountGeneration++
 	l.app.mu.Unlock()
 	l.app.models.setAccount("")
-	l.app.copilotRouting = copilotRouting{}
 	if err := l.writeCatalog(id); err != nil {
 		return err
 	}
@@ -473,10 +463,6 @@ func (l *localManager) activate(ctx context.Context, id string) (result error) {
 		}
 	}
 	if err := l.app.saveSession(); err != nil {
-		return err
-	}
-	if next.Copilot {
-		_, err := l.app.enableCopilot()
 		return err
 	}
 	return nil

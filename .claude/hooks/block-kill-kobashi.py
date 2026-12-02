@@ -32,7 +32,7 @@ def main():
     if BLOCKED_COMMAND.search(command):
         print(
             "BLOCKED: this command would stop Kobashi or Claude Desktop. "
-            "Ask the user to quit and relaunch it themselves. See CLAUDE.md.",
+            "Ask the user to quit and relaunch it themselves. See AGENTS.md.",
             file=sys.stderr,
         )
         return 2

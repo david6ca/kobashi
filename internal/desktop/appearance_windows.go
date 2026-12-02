@@ -87,7 +87,7 @@ func credits(value float64) string {
 func (w *Window) contentHeight() int {
 	switch w.view {
 	case "connected":
-		return 356
+		return 312
 	case "idle", "starting":
 		return 259
 	case "settings":
@@ -588,8 +588,6 @@ func (w *Window) paintClientRow(c control, dc uintptr) {
 			p.artwork("workbuddy", 14, 10, 24, colors.tile, colors.text, false)
 		} else if c.id == idAntigravity {
 			p.artwork("antigravity", 14, 10, 24, colors.tile, colors.text, false)
-		} else if c.id == idCopilot {
-			p.artwork("github", 16, 12, 20, colors.tile, colors.accent, true)
 		} else {
 			p.artwork("codex", 14, 10, 24, colors.tile, colors.text, true)
 		}
@@ -628,7 +626,7 @@ func (w *Window) paintClientRow(c control, dc uintptr) {
 }
 
 func (w *Window) paintControl(c control, dc uintptr) {
-	if c.id == idClaude || c.id == idCodex || c.id == idCopilot || c.id == idWorkBuddy || c.id == idAntigravity {
+	if c.id == idClaude || c.id == idCodex || c.id == idWorkBuddy || c.id == idAntigravity {
 		w.paintClientRow(c, dc)
 		return
 	}
@@ -800,7 +798,7 @@ func (w *Window) paintControl(c control, dc uintptr) {
 			x, y, right, bottom := 2, 2, c.w-2, c.h-2
 			if c.id == idStartup || c.id == idTray {
 				x, y, right, bottom = c.w-32, 2, c.w-4, 30
-			} else if c.id == idClaude || c.id == idCodex || c.id == idCopilot || c.id == idWorkBuddy || c.id == idAntigravity {
+			} else if c.id == idClaude || c.id == idCodex || c.id == idWorkBuddy || c.id == idAntigravity {
 				x, y, right, bottom = c.w-59, 6, c.w-7, 38
 			}
 			r := rect{int32(p.s(x)), int32(p.s(y)), int32(p.s(right)), int32(p.s(bottom))}

@@ -48,7 +48,7 @@ func TestCodexResponsesRejectsUnsupportedMethodsLocally(t *testing.T) {
 }
 
 func TestProxyRequestTooLargeDetails(t *testing.T) {
-	for _, client := range []string{"Codex", "Copilot"} {
+	for _, client := range []string{"Codex", "WorkBuddy"} {
 		for _, fixture := range []struct{ name, body, contentType, code string }{
 			{"string", `{"error":"failed to parse request"}`, "application/json", "request_too_large"},
 			{"structured", `{"error":{"code":"payload_limit","message":"failed to parse request","param":"input"},"request_id":"original"}`, "application/json", "payload_limit"},
@@ -56,12 +56,18 @@ func TestProxyRequestTooLargeDetails(t *testing.T) {
 		} {
 			t.Run(client+"/"+fixture.name, func(t *testing.T) {
 				logs := captureDiagnostics(t)
-				const payload = `{"model":"gpt-test","stream":true,"input":"private-request"}`
+				payload := `{"model":"gpt-test","stream":true,"input":"private-request"}`
+				if client == "WorkBuddy" {
+					payload = `{"model":"kobashi/gpt-test","stream":true,"messages":[{"role":"user","content":"private-request"}]}`
+				}
 				calls := 0
 				a := testApp(t, func(r *http.Request) (*http.Response, error) {
+					if r.URL.Path == "/models" {
+						return response(200, object{"data": []object{{"id": "gpt-test", "supported_endpoints": []any{"/chat/completions"}, "capabilities": object{"type": "chat"}}}}), nil
+					}
 					calls++
 					data, _ := io.ReadAll(r.Body)
-					if string(data) != payload {
+					if (client == "Codex" && string(data) != payload) || !strings.Contains(string(data), "private-request") {
 						t.Fatal("request data changed")
 					}
 					result := response(http.StatusRequestEntityTooLarge, nil)
@@ -71,14 +77,18 @@ func TestProxyRequestTooLargeDetails(t *testing.T) {
 					result.Header.Set("X-Request-Id", "upstream-request")
 					return result, nil
 				})
-				a.state = session{Token: "private-account", Codex: true, Copilot: true}
+				a.state = session{Token: "private-account", Codex: true, WorkBuddy: true}
 				a.bearer, a.expiry = "private-bearer", float64(time.Now().Add(time.Hour).Unix())
 				a.models.sessionStarted = true
-				r := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(payload))
+				path := "/v1/responses"
+				if client == "WorkBuddy" {
+					path = "/v1/chat/completions"
+				}
+				r := httptest.NewRequest("POST", path, strings.NewReader(payload))
 				w := httptest.NewRecorder()
-				if client == "Copilot" {
+				if client == "WorkBuddy" {
 					r.Header.Set("Authorization", "Bearer PROXY_MANAGED")
-					a.copilotApp(w, r)
+					a.workBuddy(w, r)
 				} else {
 					a.codex(w, r)
 				}
@@ -106,7 +116,11 @@ func TestProxyRequestTooLargeDetails(t *testing.T) {
 				} else if w.Body.String() != fixture.body || w.Header().Get("Content-Type") != fixture.contentType {
 					t.Fatal("unrecognized upstream body was replaced", w.Body.String())
 				}
-				for _, expected := range []string{"upstream_failure status=413", fmt.Sprintf("request_bytes=%d upstream_request_bytes=%d", len(payload), len(payload))} {
+				expectedBytes := len(payload)
+				if client == "WorkBuddy" {
+					expectedBytes = len(strings.Replace(payload, "kobashi/", "", 1))
+				}
+				for _, expected := range []string{"upstream_failure status=413", fmt.Sprintf("request_bytes=%d upstream_request_bytes=%d", expectedBytes, expectedBytes)} {
 					if !strings.Contains(logs.String(), expected) {
 						t.Fatal("missing size diagnostics", logs.String())
 					}

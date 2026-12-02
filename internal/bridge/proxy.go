@@ -2,7 +2,6 @@ package bridge
 
 import (
 	"bytes"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -17,24 +16,11 @@ func (a *App) codex(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	a.openAIFor(w, r, codexClient)
 }
-func (a *App) copilotApp(w http.ResponseWriter, r *http.Request) {
-	w, r, done := logProxyRequest(w, r, "Copilot")
-	defer done()
-	if r.Header.Get("Origin") != "" {
-		respond(w, 403, object{"error": "Browser origins are not allowed"})
-		return
-	}
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer PROXY_MANAGED")) != 1 {
-		respond(w, 401, object{"error": "Set the Kobashi provider API key to PROXY_MANAGED"})
-		return
-	}
-	a.openAIFor(w, r, copilotClient)
-}
+
 type inferenceClient string
 
 const (
 	codexClient       inferenceClient = "Codex"
-	copilotClient     inferenceClient = "Copilot"
 	workBuddyClient   inferenceClient = "WorkBuddy"
 	antigravityClient inferenceClient = "Google Antigravity"
 )
@@ -71,8 +57,6 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 	switch client {
 	case codexClient:
 		enabled = state.Codex
-	case copilotClient:
-		enabled = state.Copilot
 	case workBuddyClient:
 		enabled = state.WorkBuddy
 	case antigravityClient:
@@ -470,6 +454,10 @@ func (a *App) claude(w http.ResponseWriter, r *http.Request) {
 		request["model"] = mapClaude(str(request["model"]), raw)
 	}
 	model := str(request["model"])
+	responseModel := str(body["model"])
+	if responseModel == "" {
+		responseModel = model
+	}
 	if effort := str(request["reasoning_effort"]); effort != "" {
 		a.mu.Lock()
 		a.lastEffort = object{"source": "output_config.effort", "requested": nested(body, "output_config", "effort"), "effort": effort}
@@ -502,7 +490,7 @@ func (a *App) claude(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
 		w.WriteHeader(200)
-		err = translateStream(response.Body, w, model, estimateTokens(body))
+		err = translateStream(response.Body, w, responseModel, estimateTokens(body))
 		response.Body.Close()
 		outcome := "completed"
 		if err != nil {
@@ -527,7 +515,7 @@ func (a *App) claude(w http.ResponseWriter, r *http.Request) {
 		claudeError(w, 502, "Bad upstream JSON")
 		return
 	}
-	respond(w, 200, anthropicResponse(value, model))
+	respond(w, 200, anthropicResponse(value, responseModel))
 }
 
 func timeISO() string { return time.Now().UTC().Format(time.RFC3339Nano) }

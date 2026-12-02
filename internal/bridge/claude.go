@@ -117,8 +117,22 @@ func anthropicToOpenAI(req object) object {
 		}
 		if len(results) > 0 {
 			messages = append(messages, results...)
-			if len(images) > 0 {
-				messages = append(messages, object{"role": "user", "content": images})
+			followUp := append([]any{}, parts...)
+			followUp = append(followUp, images...)
+			if len(followUp) > 0 {
+				hasImage := false
+				texts := []string{}
+				for _, p := range followUp {
+					if obj(p)["type"] == "image_url" {
+						hasImage = true
+					}
+					texts = append(texts, str(obj(p)["text"]))
+				}
+				if hasImage {
+					messages = append(messages, object{"role": "user", "content": followUp})
+				} else if text := strings.Join(texts, "\n"); text != "" {
+					messages = append(messages, object{"role": "user", "content": text})
+				}
 			}
 			continue
 		}
@@ -183,6 +197,8 @@ func anthropicToOpenAI(req object) object {
 			effort = "high"
 		}
 		out["reasoning_effort"] = effort
+	} else if nested(req, "thinking", "type") == "adaptive" {
+		out["reasoning_effort"] = "high"
 	}
 	if tools := arr(req["tools"]); tools != nil {
 		mapped := []any{}
@@ -228,8 +244,12 @@ func anthropicResponse(oai object, model string) object {
 	}
 	msg := obj(choice["message"])
 	content := []any{}
-	if str(msg["reasoning_text"]) != "" {
-		block := object{"type": "thinking", "thinking": msg["reasoning_text"]}
+	reasoning := str(msg["reasoning_text"])
+	if reasoning == "" {
+		reasoning = str(msg["reasoning_content"])
+	}
+	if reasoning != "" {
+		block := object{"type": "thinking", "thinking": reasoning}
 		if str(msg["reasoning_opaque"]) != "" {
 			block["signature"] = msg["reasoning_opaque"]
 		}
@@ -251,8 +271,13 @@ func anthropicResponse(oai object, model string) object {
 	if id == "" {
 		id = fmt.Sprintf("msg_%d", time.Now().UnixNano())
 	}
+	inputTokens := number(nested(oai, "usage", "prompt_tokens"))
+	cachedTokens := number(nested(oai, "usage", "prompt_tokens_details", "cached_tokens"))
+	if cachedTokens > 0 && inputTokens >= cachedTokens {
+		inputTokens -= cachedTokens
+	}
 	return object{"id": id, "type": "message", "role": "assistant", "model": model, "content": content, "stop_reason": stopReason(str(choice["finish_reason"])), "stop_sequence": nil,
-		"usage": object{"input_tokens": number(nested(oai, "usage", "prompt_tokens")), "output_tokens": number(nested(oai, "usage", "completion_tokens")), "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}}
+		"usage": object{"input_tokens": inputTokens, "output_tokens": number(nested(oai, "usage", "completion_tokens")), "cache_creation_input_tokens": 0, "cache_read_input_tokens": cachedTokens}}
 }
 func estimateTokens(body object) int {
 	chars := 0
@@ -392,6 +417,8 @@ type toolBlock struct {
 	id, name string
 }
 
+var errStreamDone = errors.New("stream done")
+
 func translateStream(r io.Reader, w http.ResponseWriter, model string, estimate int) error {
 	started := false
 	finished := false
@@ -399,7 +426,7 @@ func translateStream(r io.Reader, w http.ResponseWriter, model string, estimate 
 	thinking, text := -1, -1
 	signature := ""
 	tools := map[int]toolBlock{}
-	input, output := float64(estimate), float64(0)
+	input, output, cached := float64(estimate), float64(0), float64(0)
 	reason := "end_turn"
 	send := func(name string, data object) error {
 		_, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, jsonBytes(data))
@@ -434,6 +461,7 @@ func translateStream(r io.Reader, w http.ResponseWriter, model string, estimate 
 		for _, line := range e.lines {
 			if strings.HasPrefix(line, "data:") && strings.TrimSpace(strings.TrimPrefix(line, "data:")) == "[DONE]" {
 				finished = true
+				return errStreamDone
 			}
 		}
 		v, _ := e.data()
@@ -458,8 +486,15 @@ func translateStream(r io.Reader, w http.ResponseWriter, model string, estimate 
 			if n := number(usage["completion_tokens"]); n > 0 {
 				output = n
 			}
+			if n := number(nested(usage, "prompt_tokens_details", "cached_tokens")); n > 0 {
+				cached = n
+			}
 		}
-		if s := str(delta["reasoning_text"]); s != "" {
+		reasoning := str(delta["reasoning_text"])
+		if reasoning == "" {
+			reasoning = str(delta["reasoning_content"])
+		}
+		if reasoning != "" {
 			if thinking < 0 {
 				thinking = next
 				next++
@@ -467,7 +502,7 @@ func translateStream(r io.Reader, w http.ResponseWriter, model string, estimate 
 					return err
 				}
 			}
-			if err := send("content_block_delta", object{"type": "content_block_delta", "index": thinking, "delta": object{"type": "thinking_delta", "thinking": s}}); err != nil {
+			if err := send("content_block_delta", object{"type": "content_block_delta", "index": thinking, "delta": object{"type": "thinking_delta", "thinking": reasoning}}); err != nil {
 				return err
 			}
 		}
@@ -521,6 +556,9 @@ func translateStream(r io.Reader, w http.ResponseWriter, model string, estimate 
 		}
 		return nil
 	})
+	if errors.Is(err, errStreamDone) {
+		err = nil
+	}
 	if err == nil && !finished {
 		err = errors.New("upstream stream ended before completion")
 	}
@@ -547,7 +585,11 @@ func translateStream(r io.Reader, w http.ResponseWriter, model string, estimate 
 			return err
 		}
 	}
-	if err = send("message_delta", object{"type": "message_delta", "delta": object{"stop_reason": reason, "stop_sequence": nil}, "usage": object{"input_tokens": input, "output_tokens": output, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}}); err != nil {
+	uncachedInput := input
+	if cached > 0 && uncachedInput >= cached {
+		uncachedInput -= cached
+	}
+	if err = send("message_delta", object{"type": "message_delta", "delta": object{"stop_reason": reason, "stop_sequence": nil}, "usage": object{"input_tokens": uncachedInput, "output_tokens": output, "cache_creation_input_tokens": 0, "cache_read_input_tokens": cached}}); err != nil {
 		return err
 	}
 	return send("message_stop", object{"type": "message_stop"})

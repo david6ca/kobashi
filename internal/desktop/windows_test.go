@@ -88,7 +88,7 @@ func TestNativeWindowControlsSizeSettingsAndTrayLifecycle(t *testing.T) {
 	}
 	home := t.TempDir()
 	a, err := bridge.New(bridge.Options{Home: home, CodexHome: filepath.Join(home, ".codex"), Desktop: true,
-		Ports: bridge.Ports{Codex: freePort(t), Control: freePort(t), Claude: freePort(t), Copilot: freePort(t)}, Startup: func(bool) error { return nil },
+		Ports: bridge.Ports{Codex: freePort(t), Control: freePort(t), Claude: freePort(t)}, Startup: func(bool) error { return nil },
 		ReadEnvironment:  func(string) (*string, error) { t.Fatal("unexpected user environment access"); return nil, nil },
 		WriteEnvironment: func(string, *string) error { t.Fatal("unexpected user environment mutation"); return nil }})
 	if err != nil {
@@ -133,7 +133,7 @@ func TestNativeWindowControlsSizeSettingsAndTrayLifecycle(t *testing.T) {
 	if style&(0x40000|0x10000) != 0 {
 		t.Fatal("resize or maximize enabled")
 	}
-	for id, class := range map[int]string{idToken: "Edit", idStartup: "Button", idTray: "Button", idSettings: "Button", idCopilot: "Button", idAppearance: "ComboBox"} {
+	for id, class := range map[int]string{idToken: "Edit", idStartup: "Button", idTray: "Button", idSettings: "Button", idWorkBuddy: "Button", idAppearance: "ComboBox"} {
 		child := proc("GetDlgItem", h, uintptr(id))
 		buf := make([]uint16, 64)
 		proc("GetClassNameW", child, uintptr(unsafe.Pointer(&buf[0])), 64)
