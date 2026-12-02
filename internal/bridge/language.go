@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/david6ca/modelbridge/internal/localization"
+	"github.com/david6ca/kobashi/internal/localization"
 )
 
 func (a *App) loadLanguage() {

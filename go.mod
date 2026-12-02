@@ -1,4 +1,4 @@
-module github.com/david6ca/modelbridge
+module github.com/david6ca/kobashi
 
 go 1.27
 

@@ -105,7 +105,7 @@ for language in L10n.languages {
     check(subject.controls["privacy"] == nil, "\(code) Privacy is available only through the system menu")
     check(subject.controls["title"] == nil && subject.controls["project"] == nil && subject.controls["settings"]!.isHidden && !subject.controls["settingsBack"]!.isHidden,
           "\(code) Settings replaces branding and its icon with Back")
-    check(subject.makeStatusMenu().items.filter { !$0.isSeparatorItem }.map(\.title) == [L("Show ModelBridge"), L("Quit ModelBridge")],
+    check(subject.makeStatusMenu().items.filter { !$0.isSeparatorItem }.map(\.title) == [L("Show Kobashi"), L("Quit Kobashi")],
           "\(code) tray menu contains only Show and Quit")
     check(subject.controls["done"] == nil &&
           settingsWindowSize.height - subject.controls["language"]!.frame.maxY == 24,
@@ -136,7 +136,7 @@ for language in L10n.languages {
           subject.window.defaultButtonCell === add.cell,
           "\(code) Local Add retains the 24-point footer margin and Enter behavior")
     if ProcessInfo.processInfo.environment["KOBASHI_SCREENSHOT_OUTPUT"] != nil, ["en", "ar"].contains(code) {
-        try capture(subject, directory: URL(fileURLWithPath: "/private/tmp/modelbridge-ui-review/" + code), name: "add-account", caption: L("One source. Your coding tools."))
+        try capture(subject, directory: URL(fileURLWithPath: "/private/tmp/kobashi-ui-review/" + code), name: "add-account", caption: L("One source. Your coding tools."))
     }
     subject.addingAccount = false
     subject.currentView = "settings"

@@ -141,7 +141,7 @@ class StartupCheckDelegate: AppDelegate {
         currentView = "starting"
         startupDeadline = Date.distantPast
         poll(.refused) {
-            check(self.refreshError.contains("ModelBridge's local bridge") && self.notice.isEmpty &&
+            check(self.refreshError.contains("Kobashi's local bridge") && self.notice.isEmpty &&
                   self.controls["startingText"]?.isHidden == true &&
                   self.controls.filter { !$0.value.isHidden }.map { $0.key } == ["notice"] &&
                   (self.controls["notice"] as? NSTextField)?.stringValue == self.refreshError,

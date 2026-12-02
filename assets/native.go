@@ -2,10 +2,10 @@ package assets
 
 import _ "embed"
 
-//go:embed modelbridge-icon.ico
+//go:embed kobashi-icon.ico
 var Icon []byte
 
-//go:embed modelbridge-icon.png
+//go:embed kobashi-icon.png
 var Artwork []byte
 
 //go:embed github.png

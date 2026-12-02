@@ -196,12 +196,12 @@ func TestWorkBuddyProxyStreamingToolsAndIndependentSwitch(t *testing.T) {
 				a.local.endpoint, a.local.secret = engine.URL, "local-test-secret"
 			}
 			a.state.WorkBuddy = true
-			body := `{"model":"modelbridge","stream":true,"messages":[{"role":"user","content":"ready"},{"role":"assistant","tool_calls":[{"id":"prior","type":"function","function":{"name":"ready","arguments":"{}"}}]},{"role":"tool","tool_call_id":"prior","content":"ok"}],"tools":[{"type":"function","function":{"name":"ready","parameters":{"type":"object"}}}]}`
+			body := `{"model":"kobashi","stream":true,"messages":[{"role":"user","content":"ready"},{"role":"assistant","tool_calls":[{"id":"prior","type":"function","function":{"name":"ready","arguments":"{}"}}]},{"role":"tool","tool_call_id":"prior","content":"ok"}],"tools":[{"type":"function","function":{"name":"ready","parameters":{"type":"object"}}}]}`
 			selected := workBuddyModelPrefix + defaultClaude
 			if local {
 				selected = workBuddyModelPrefix + "qwen3-4b"
 			}
-			body = strings.Replace(body, `"modelbridge"`, `"`+selected+`"`, 1)
+			body = strings.Replace(body, `"kobashi"`, `"`+selected+`"`, 1)
 			w := httptest.NewRecorder()
 			a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", body))
 			if w.Code != 200 || !strings.Contains(w.Body.String(), `"tool_calls"`) || !strings.Contains(w.Body.String(), "[DONE]") || calls != 1 {

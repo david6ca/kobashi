@@ -1,9 +1,9 @@
-ModelBridge is an independent local inference bridge for separately installed Codex, Claude Code and GitHub Copilot clients. It has no hosted ModelBridge account. Local inference needs an Apple Silicon Mac with macOS 15+ and initial model-data downloads. The app bundles a native llama.cpp engine with Metal acceleration; Python, pip and the previous oMLX dependency environment have been removed. Only pinned, SHA-256-verified GGUF model data is downloaded after installation. No runtime code is downloaded or installed.
+Kobashi is an independent local inference bridge for separately installed Codex, Claude Code and GitHub Copilot clients. It has no hosted Kobashi account. Local inference needs an Apple Silicon Mac with macOS 15+ and initial model-data downloads. The app bundles a native llama.cpp engine with Metal acceleration; Python, pip and the previous oMLX dependency environment have been removed. Only pinned, SHA-256-verified GGUF model data is downloaded after installation. No runtime code is downloaded or installed.
 
 Use the account menu to add a local model or an optional GitHub Copilot source. GitHub uses device authorization. Settings contains Language (13 locales plus System Default); Privacy Statement is in the macOS app menu. Local inference does not require GitHub sign-in or a Copilot subscription.
 
 REQUIRED INCOMING LOOPBACK CONNECTIONS
-ModelBridge's bundled Go helper listens for incoming HTTP requests on:
+Kobashi's bundled Go helper listens for incoming HTTP requests on:
 127.0.0.1:18921 - Codex Responses API
 127.0.0.1:18922 - Authenticated native UI control/status API
 127.0.0.1:18923 - Claude Code Messages API

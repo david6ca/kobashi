@@ -59,14 +59,14 @@ check(subject.statusItem?.button?.title == "" &&
       subject.statusItem?.button?.image?.size == NSSize(width: 22, height: 18),
       "The menu bar uses the connection mark instead of a letter, with system-controlled contrast")
 check(subject.createWindow(), "The native window loads its existing brand artwork")
-check(subject.window.title == "ModelBridge" &&
+check(subject.window.title == "Kobashi" &&
       subject.controls["title"] == nil &&
-      subject.statusItem?.button?.toolTip == "ModelBridge" &&
-      subject.statusItem?.button?.accessibilityLabel() == "ModelBridge",
-      "Window, header, and menu-bar accessibility use ModelBridge")
-check(application.mainMenu?.items.first?.submenu?.items.first?.title == "About ModelBridge" &&
-      application.mainMenu?.items.first?.submenu?.items.last?.title == "Quit ModelBridge" &&
-      subject.statusItem?.menu?.items.last?.title == "Quit ModelBridge",
+      subject.statusItem?.button?.toolTip == "Kobashi" &&
+      subject.statusItem?.button?.accessibilityLabel() == "Kobashi",
+      "Window, header, and menu-bar accessibility use Kobashi")
+check(application.mainMenu?.items.first?.submenu?.items.first?.title == "About Kobashi" &&
+      application.mainMenu?.items.first?.submenu?.items.last?.title == "Quit Kobashi" &&
+      subject.statusItem?.menu?.items.last?.title == "Quit Kobashi",
       "Application and menu-bar menus use the renamed app")
 check(subject.controls["startupHelp"] == nil && subject.controls["trayHelp"] == nil &&
       subject.controls["theme"] == nil,
@@ -79,7 +79,7 @@ subject.render()
 check(subject.window.contentView?.bounds.size == windowSize,
       "The compact window has a fixed 400 by 390 content area")
 check(!subject.window.styleMask.contains(.resizable), "The window cannot be resized")
-check(subject.statusItem?.menu?.items.first?.title == "Show ModelBridge",
+check(subject.statusItem?.menu?.items.first?.title == "Show Kobashi",
       "The menu bar provides a way to restore the window")
 subject.window.performClose(nil)
 check(!subject.window.isVisible, "The red close action hides the window")

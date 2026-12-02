@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/david6ca/modelbridge/internal/localization"
+	"github.com/david6ca/kobashi/internal/localization"
 )
 
 func TestLanguagePersistsWithoutChangingAccountsOrSettings(t *testing.T) {

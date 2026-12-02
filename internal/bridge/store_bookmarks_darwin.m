@@ -3,7 +3,7 @@
 #import <Foundation/Foundation.h>
 #import <dispatch/dispatch.h>
 
-int modelbridge_acquire_folder(const char *home, const char *client) {
+int kobashi_acquire_folder(const char *home, const char *client) {
     @autoreleasepool {
         NSString *key = [NSString stringWithUTF8String:client];
         if (![@[@"codex", @"claude", @"copilot", @"workbuddy", @"antigravity"] containsObject:key]) return 0;

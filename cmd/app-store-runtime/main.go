@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/david6ca/modelbridge/internal/bridge"
+	"github.com/david6ca/kobashi/internal/bridge"
 )
 
 func main() {

@@ -21,11 +21,11 @@ func TestSyncAndRemoveCopilotCLIProvidersPreservesUserEntries(t *testing.T) {
 		"version": 1,
 		"providers": []any{
 			object{"name": "my-ollama", "type": "openai", "wireApi": "completions", "baseUrl": "http://127.0.0.1:11434/v1"},
-			object{"name": "kobashi", "type": "openai", "wireApi": "completions", "baseUrl": "http://127.0.0.1:18925"},
+			object{"name": "modelbridge", "type": "openai", "wireApi": "completions", "baseUrl": "http://127.0.0.1:18925"},
 		},
 		"models": []any{
 			object{"id": "llama3", "provider": "my-ollama", "maxPromptTokens": 32000},
-			object{"id": "stale-model", "provider": "kobashi"},
+			object{"id": "stale-model", "provider": "modelbridge"},
 		},
 	}
 	if err := writeJSON(providersPath, existing); err != nil {
@@ -71,20 +71,20 @@ func TestSyncAndRemoveCopilotCLIProvidersPreservesUserEntries(t *testing.T) {
 	}
 	providers := arr(doc["providers"])
 	if len(providers) != 2 {
-		t.Fatalf("expected my-ollama + modelbridge (legacy kobashi removed), got %#v", providers)
+		t.Fatalf("expected my-ollama + kobashi (legacy modelbridge removed), got %#v", providers)
 	}
 	var mbProvider object
 	for _, item := range providers {
 		p := obj(item)
-		if str(p["name"]) == "kobashi" {
-			t.Fatalf("legacy kobashi provider was not cleaned up")
+		if str(p["name"]) == "modelbridge" {
+			t.Fatalf("legacy modelbridge provider was not cleaned up")
 		}
 		if str(p["name"]) == copilotCLIProviderName {
 			mbProvider = p
 		}
 	}
 	if mbProvider == nil || str(mbProvider["baseUrl"]) != app.CopilotURL() || str(mbProvider["wireApi"]) != "completions" {
-		t.Fatalf("unexpected modelbridge provider: %#v", mbProvider)
+		t.Fatalf("unexpected kobashi provider: %#v", mbProvider)
 	}
 	models := arr(doc["models"])
 	if len(models) != 2 {
@@ -101,7 +101,7 @@ func TestSyncAndRemoveCopilotCLIProvidersPreservesUserEntries(t *testing.T) {
 		t.Fatalf("expected derived maxPromptTokens=144000 (272000-128000), got %#v", gptModel)
 	}
 
-	// Remove should delete only modelbridge entries and preserve user entries.
+	// Remove should delete only kobashi entries and preserve user entries.
 	if err := app.removeCopilotCLIProviders(); err != nil {
 		t.Fatalf("removeCopilotCLIProviders failed: %v", err)
 	}

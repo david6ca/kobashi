@@ -4,7 +4,7 @@ from pathlib import Path
 p=argparse.ArgumentParser();p.add_argument('--output',required=True);p.add_argument('--locale');a=p.parse_args()
 root=Path(__file__).resolve().parents[1];output=Path(a.output).resolve();output.mkdir(parents=True,exist_ok=True)
 request=output/'.capture-request.json';request.unlink(missing_ok=True)
-raw=Path(tempfile.mkdtemp(prefix='modelbridge-native-',dir=os.environ.get('TMPDIR','/private/var/tmp')))
+raw=Path(tempfile.mkdtemp(prefix='kobashi-native-',dir=os.environ.get('TMPDIR','/private/var/tmp')))
 env=dict(os.environ,KOBASHI_SCREENSHOT_OUTPUT=str(output),KOBASHI_SCREENSHOT_RAWDIR=str(raw))
 if a.locale:env['KOBASHI_SCREENSHOT_LOCALE']=a.locale
 process=subprocess.Popen(['go','run','./cmd/build','-store-screenshots'],cwd=root,env=env)

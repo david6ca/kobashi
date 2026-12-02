@@ -14,7 +14,7 @@ import (
 	"unicode"
 )
 
-const copilotCLIProviderName = "modelbridge"
+const copilotCLIProviderName = "kobashi"
 
 var copilotCLIAllowedProviderKeys = map[string]bool{
 	"name":                   true,
@@ -123,7 +123,7 @@ func (a *App) syncCopilotCLIProvidersWithModels(raw []object) error {
 	providers := []any{}
 	for _, item := range arr(doc["providers"]) {
 		name := str(obj(item)["name"])
-		if name == copilotCLIProviderName || name == "kobashi" {
+		if name == copilotCLIProviderName || name == "modelbridge" {
 			continue
 		}
 		providers = append(providers, item)
@@ -140,7 +140,7 @@ func (a *App) syncCopilotCLIProvidersWithModels(raw []object) error {
 	modelEntries := []any{}
 	for _, item := range arr(doc["models"]) {
 		provider := str(obj(item)["provider"])
-		if provider == copilotCLIProviderName || provider == "kobashi" {
+		if provider == copilotCLIProviderName || provider == "modelbridge" {
 			continue
 		}
 		modelEntries = append(modelEntries, item)
@@ -192,7 +192,7 @@ func (a *App) removeCopilotCLIProviders() error {
 	changed := false
 	for _, item := range arr(doc["providers"]) {
 		name := str(obj(item)["name"])
-		if name == copilotCLIProviderName || name == "kobashi" {
+		if name == copilotCLIProviderName || name == "modelbridge" {
 			changed = true
 			continue
 		}
@@ -201,7 +201,7 @@ func (a *App) removeCopilotCLIProviders() error {
 	models := []any{}
 	for _, item := range arr(doc["models"]) {
 		provider := str(obj(item)["provider"])
-		if provider == copilotCLIProviderName || provider == "kobashi" {
+		if provider == copilotCLIProviderName || provider == "modelbridge" {
 			changed = true
 			continue
 		}

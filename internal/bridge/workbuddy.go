@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const workBuddyModelID = "modelbridge"
+const workBuddyModelID = "kobashi"
 
 type workBuddyModelRestore struct {
 	Original object `json:"original,omitempty"`
@@ -86,7 +86,7 @@ func (a *App) writeWorkBuddyModels(doc workBuddyDocument) error {
 	return writeJSON(a.workBuddyConfigPath(), doc.models)
 }
 
-const workBuddyModelPrefix = "modelbridge/"
+const workBuddyModelPrefix = "kobashi/"
 
 func (a *App) workBuddyCatalog(ctx context.Context) ([]object, error) {
 	raw, err := a.discover(ctx, false)
@@ -228,7 +228,7 @@ func (a *App) syncWorkBuddyEntries(entries []object) error {
 			continue
 		}
 		if seen[id] {
-			return errors.New("Duplicate ModelBridge entries in WorkBuddy models.json")
+			return errors.New("Duplicate Kobashi entries in WorkBuddy models.json")
 		}
 		seen[id] = true
 		if managed && !workBuddyManaged(item, record) {
@@ -435,7 +435,7 @@ func (a *App) prepareWorkBuddyRequest(w http.ResponseWriter, r *http.Request, s 
 	if r.Method == "GET" {
 		list := []any{}
 		for _, entry := range a.workBuddyEntries(models) {
-			list = append(list, object{"id": entry["id"], "name": entry["name"], "object": "model", "owned_by": "modelbridge"})
+			list = append(list, object{"id": entry["id"], "name": entry["name"], "object": "model", "owned_by": "kobashi"})
 		}
 		respond(w, 200, object{"object": "list", "data": list})
 		return false
@@ -448,7 +448,7 @@ func (a *App) prepareWorkBuddyRequest(w http.ResponseWriter, r *http.Request, s 
 	requested := str(body["model"])
 	var chosen object
 	if requested == workBuddyModelID {
-		respond(w, 400, object{"error": "ModelBridge is a provider. Select a specific model in WorkBuddy"})
+		respond(w, 400, object{"error": "Kobashi is a provider. Select a specific model in WorkBuddy"})
 		return false
 	}
 	if strings.HasPrefix(requested, workBuddyModelPrefix) {
@@ -461,7 +461,7 @@ func (a *App) prepareWorkBuddyRequest(w http.ResponseWriter, r *http.Request, s 
 		}
 	}
 	if chosen == nil {
-		respond(w, 400, object{"error": "This WorkBuddy model is unavailable for the selected ModelBridge account; choose a current model"})
+		respond(w, 400, object{"error": "This WorkBuddy model is unavailable for the selected Kobashi account; choose a current model"})
 		return false
 	}
 	body["model"] = chosen["id"]

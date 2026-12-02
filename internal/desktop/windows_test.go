@@ -15,7 +15,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/david6ca/modelbridge/internal/bridge"
+	"github.com/david6ca/kobashi/internal/bridge"
 )
 
 func TestExistingWindowBranding(t *testing.T) {
@@ -30,12 +30,12 @@ func TestExistingWindowBranding(t *testing.T) {
 			}
 			defer proc("DestroyWindow", h)
 			err := checkExistingWindow(h)
-			if name == "ModelBridge" {
+			if name == "Kobashi" {
 				if err != nil {
 					t.Fatal("current instance was rejected", err)
 				}
 			} else if err == nil || !strings.Contains(err.Error(), name) ||
-				!strings.Contains(err.Error(), "tray menu, then open ModelBridge") {
+				!strings.Contains(err.Error(), "tray menu, then open Kobashi") {
 				t.Fatal("legacy instance was accepted without an actionable error", name, err)
 			}
 			if proc("IsWindow", h) == 0 || proc("IsWindowVisible", h) != 0 {
@@ -236,7 +236,7 @@ func TestNativeWindowControlsSizeSettingsAndTrayLifecycle(t *testing.T) {
 			}
 		}
 	*/
-	for _, title := range []string{"Connect to &Server", "Share this &ModelBridge"} {
+	for _, title := range []string{"Connect to &Server", "Share this &Kobashi"} {
 		if proc("FindWindowExW", h, 0, 0, uintptr(unsafe.Pointer(wide(title)))) != 0 {
 			t.Fatal("network settings entry is still present", title)
 		}

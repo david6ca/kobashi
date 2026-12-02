@@ -39,7 +39,7 @@ func TestWorkBuddyImportsRealCatalogAndCapabilities(t *testing.T) {
 	}
 	var found object
 	for _, entry := range doc.models {
-		if obj(entry)["id"] == "modelbridge/gpt-responses" {
+		if obj(entry)["id"] == "kobashi/gpt-responses" {
 			found = obj(entry)
 		}
 	}
@@ -58,12 +58,12 @@ func TestWorkBuddyImportsRealCatalogAndCapabilities(t *testing.T) {
 	w := httptest.NewRecorder()
 	a.workBuddy(w, copilotRequest("GET", "/v1/models", ""))
 	var catalog object
-	if json.Unmarshal(w.Body.Bytes(), &catalog) != nil || len(arr(catalog["data"])) != 2 || !strings.Contains(w.Body.String(), "modelbridge/gpt-responses") {
+	if json.Unmarshal(w.Body.Bytes(), &catalog) != nil || len(arr(catalog["data"])) != 2 || !strings.Contains(w.Body.String(), "kobashi/gpt-responses") {
 		t.Fatal("API directory did not expose actual models", w.Code)
 	}
 	for _, value := range arr(catalog["data"]) {
 		model := obj(value)
-		if model["id"] == workBuddyModelID || model["name"] == "ModelBridge" || strings.Contains(str(model["name"]), "Auto") {
+		if model["id"] == workBuddyModelID || model["name"] == "Kobashi" || strings.Contains(str(model["name"]), "Auto") {
 			t.Fatal("provider was exposed as a virtual model")
 		}
 	}
@@ -74,9 +74,9 @@ func TestWorkBuddyRemovesManagedPlaceholderOnUpgrade(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			a := workBuddyTestApp(t, nil)
 			a.rawModels = workBuddyNamedModels()
-			name := "ModelBridge"
+			name := "Kobashi"
 			if version == "auto-model" {
-				name = "ModelBridge · Auto"
+				name = "Kobashi · Auto"
 			}
 			legacy := object{"id": workBuddyModelID, "name": name, "url": a.WorkBuddyURL() + "/chat/completions", "apiKey": "PROXY_MANAGED"}
 			if err := writeJSON(a.workBuddyConfigPath(), []any{legacy}); err != nil {
@@ -148,7 +148,7 @@ func TestWorkBuddySwitchesBetweenActualModels(t *testing.T) {
 		t.Fatal("selection was replaced by automatic routing")
 	}
 	w := httptest.NewRecorder()
-	a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", `{"model":"modelbridge","messages":[{"role":"user","content":"hello"}]}`))
+	a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", `{"model":"kobashi","messages":[{"role":"user","content":"hello"}]}`))
 	if w.Code != 400 || len(upstreamModels) != 3 || !strings.Contains(w.Body.String(), "Select a specific model") {
 		t.Fatal("legacy virtual model silently chose a real model")
 	}
@@ -157,7 +157,7 @@ func TestWorkBuddySwitchesBetweenActualModels(t *testing.T) {
 func TestWorkBuddyCatalogMigrationAndAccountChangesPreserveEdits(t *testing.T) {
 	a := workBuddyTestApp(t, nil)
 	a.rawModels = workBuddyNamedModels()
-	legacy := object{"id": workBuddyModelID, "name": "ModelBridge", "vendor": "custom",
+	legacy := object{"id": workBuddyModelID, "name": "Kobashi", "vendor": "custom",
 		"url": a.WorkBuddyURL() + "/chat/completions", "apiKey": "PROXY_MANAGED"}
 	original := object{"id": workBuddyModelID, "name": "User's previous model", "sequence": json.Number("9007199254740993")}
 	if err := writeJSON(a.workBuddyConfigPath(), []any{legacy, object{"id": "unrelated"}}); err != nil {
@@ -172,7 +172,7 @@ func TestWorkBuddyCatalogMigrationAndAccountChangesPreserveEdits(t *testing.T) {
 	}
 	doc, _ := a.readWorkBuddyModels()
 	for _, item := range doc.models {
-		if obj(item)["id"] == "modelbridge/gpt-responses" {
+		if obj(item)["id"] == "kobashi/gpt-responses" {
 			obj(item)["name"] = "User edited this"
 		}
 	}
@@ -188,7 +188,7 @@ func TestWorkBuddyCatalogMigrationAndAccountChangesPreserveEdits(t *testing.T) {
 	for _, item := range doc.models {
 		ids[str(obj(item)["id"])] = obj(item)
 	}
-	if ids["modelbridge/new-account-model"] == nil || ids["modelbridge/"+defaultClaude] != nil || ids["modelbridge/gpt-responses"]["name"] != "User edited this" {
+	if ids["kobashi/new-account-model"] == nil || ids["kobashi/"+defaultClaude] != nil || ids["kobashi/gpt-responses"]["name"] != "User edited this" {
 		t.Fatal("source change did not replace managed catalog or preserve user edits")
 	}
 	if err := a.toggleWorkBuddy(); err != nil {
@@ -213,7 +213,7 @@ func TestWorkBuddyWatcherUpdatesCatalogWithoutAgentIntervention(t *testing.T) {
 	deadline := time.Now().Add(8 * time.Second)
 	for time.Now().Before(deadline) {
 		data, err := os.ReadFile(a.workBuddyConfigPath())
-		if err == nil && bytes.Contains(data, []byte("modelbridge/changed-source")) {
+		if err == nil && bytes.Contains(data, []byte("kobashi/changed-source")) {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -245,7 +245,7 @@ func TestWorkBuddyRoutesExactNamedResponsesModel(t *testing.T) {
 	})
 	a.rawModels = workBuddyNamedModels()
 	a.state.WorkBuddy = true
-	body := `{"model":"modelbridge/gpt-responses","reasoning_effort":"high","max_tokens":1200,"messages":[{"role":"user","content":"read"},{"role":"assistant","content":null,"tool_calls":[{"id":"prior","type":"function","function":{"name":"read_file","arguments":"{}"}}]},{"role":"tool","tool_call_id":"prior","content":"file contents"},{"role":"user","content":[{"type":"text","text":"and this"},{"type":"image_url","image_url":{"url":"data:image/png;base64,test"}}]}],"tools":[{"type":"function","function":{"name":"read_file","parameters":{"type":"object"}}}]}`
+	body := `{"model":"kobashi/gpt-responses","reasoning_effort":"high","max_tokens":1200,"messages":[{"role":"user","content":"read"},{"role":"assistant","content":null,"tool_calls":[{"id":"prior","type":"function","function":{"name":"read_file","arguments":"{}"}}]},{"role":"tool","tool_call_id":"prior","content":"file contents"},{"role":"user","content":[{"type":"text","text":"and this"},{"type":"image_url","image_url":{"url":"data:image/png;base64,test"}}]}],"tools":[{"type":"function","function":{"name":"read_file","parameters":{"type":"object"}}}]}`
 	w := httptest.NewRecorder()
 	a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", body))
 	var result object
@@ -256,7 +256,7 @@ func TestWorkBuddyRoutesExactNamedResponsesModel(t *testing.T) {
 		t.Fatal("Responses result was not converted to WorkBuddy's Chat format", w.Code, w.Body.String())
 	}
 	w = httptest.NewRecorder()
-	a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", `{"model":"modelbridge/unavailable","messages":[]}`))
+	a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", `{"model":"kobashi/unavailable","messages":[]}`))
 	if w.Code != 400 || calls != 1 {
 		t.Fatal("unavailable named model silently fell back")
 	}
@@ -282,7 +282,7 @@ func TestWorkBuddyResponsesStreamingToolsAndInterruptedStreams(t *testing.T) {
 	a.rawModels = workBuddyNamedModels()
 	a.state.WorkBuddy = true
 	w := httptest.NewRecorder()
-	a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", `{"model":"modelbridge/gpt-responses","stream":true,"messages":[{"role":"user","content":"read"}]}`))
+	a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", `{"model":"kobashi/gpt-responses","stream":true,"messages":[{"role":"user","content":"read"}]}`))
 	arguments, content, finish := "", "", ""
 	_ = readSSE(strings.NewReader(w.Body.String()), func(e sseEvent) error {
 		chunk, _ := e.data()
@@ -307,7 +307,7 @@ func TestWorkBuddyResponsesStreamingToolsAndInterruptedStreams(t *testing.T) {
 		`data: {"type":"response.failed","response":{"error":{"message":"quota failed"}}}` + "\n\n",
 	} {
 		w = httptest.NewRecorder()
-		if _, err := workBuddyChatStream(strings.NewReader(source), w, "modelbridge/gpt-responses"); err == nil || strings.Contains(w.Body.String(), "[DONE]") {
+		if _, err := workBuddyChatStream(strings.NewReader(source), w, "kobashi/gpt-responses"); err == nil || strings.Contains(w.Body.String(), "[DONE]") {
 			t.Fatal("failed or truncated stream appeared successful")
 		}
 	}
@@ -336,7 +336,7 @@ func TestWorkBuddyFailureBeforeAndAfterOutput(t *testing.T) {
 			a.rawModels = workBuddyNamedModels()
 			a.state.WorkBuddy = true
 			w := httptest.NewRecorder()
-			a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", `{"model":"modelbridge/gpt-responses","stream":true,"messages":[]}`))
+			a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", `{"model":"kobashi/gpt-responses","stream":true,"messages":[]}`))
 			if calls != 1 || w.Code != tc.status || !strings.Contains(w.Body.String(), "quota exhausted") || strings.Contains(w.Body.String(), "[DONE]") {
 				t.Fatal(calls, w.Code, w.Body.String())
 			}
@@ -365,7 +365,7 @@ func TestWorkBuddyPrefersChatForDualProtocolModel(t *testing.T) {
 	a.rawModels[0]["supported_endpoints"] = []any{"/responses", "/chat/completions"}
 	a.state.WorkBuddy = true
 	w := httptest.NewRecorder()
-	a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", `{"model":"modelbridge/gpt-responses","messages":[]}`))
+	a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", `{"model":"kobashi/gpt-responses","messages":[]}`))
 	if calls != 1 || w.Code != 200 || !strings.Contains(w.Body.String(), "native chat") {
 		t.Fatal(calls, w.Code, w.Body.String())
 	}

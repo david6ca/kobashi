@@ -390,7 +390,7 @@ func TestAntigravityReasoningSelectionReachesUpstream(t *testing.T) {
 				app.state.Antigravity = true
 				auth := map[string]string{"Authorization": "Bearer PROXY_MANAGED"}
 				for _, effort := range []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"} {
-					for _, modelID := range []string{"gpt-5.4@" + effort, "gpt-5.4%40" + effort, "modelbridge/gpt-5.4/reasoning/" + effort} {
+					for _, modelID := range []string{"gpt-5.4@" + effort, "gpt-5.4%40" + effort, "kobashi/gpt-5.4/reasoning/" + effort} {
 						body := object{
 							"model": modelID, "stream": stream, "reasoning_effort": "low",
 							"generationConfig": object{"thinkingConfig": object{"thinkingBudget": 1024, "includeThoughts": true}},
@@ -418,7 +418,7 @@ func TestAntigravityReasoningSelectionReachesUpstream(t *testing.T) {
 						}
 					}
 				}
-				for _, id := range []string{"gpt-5.4", "modelbridge/gpt-5.4"} {
+				for _, id := range []string{"gpt-5.4", "kobashi/gpt-5.4"} {
 					rec := antigravityCall(app, "POST", "/chat/completions", jsonBytes(object{
 						"model": id, "messages": []any{object{"role": "user", "content": "hi"}},
 					}), auth)
@@ -427,7 +427,7 @@ func TestAntigravityReasoningSelectionReachesUpstream(t *testing.T) {
 					}
 				}
 				seen = nil
-				for _, id := range []string{"gpt-5.4@ultra", "missing@high", "modelbridge/gpt-5.4/reasoning/ultra"} {
+				for _, id := range []string{"gpt-5.4@ultra", "missing@high", "kobashi/gpt-5.4/reasoning/ultra"} {
 					rec := antigravityCall(app, "POST", "/chat/completions", jsonBytes(object{"model": id}), auth)
 					if rec.Code != 400 || seen != nil || !strings.Contains(rec.Body.String(), "unavailable") {
 						t.Fatalf("unsupported selection was not rejected: status=%d upstream=%#v", rec.Code, seen)

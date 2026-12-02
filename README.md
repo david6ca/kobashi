@@ -1,33 +1,33 @@
-# ModelBridge
+# Kobashi
 
 Route Claude Code, OpenAI Codex, GitHub Copilot, WorkBuddy, and Google Antigravity through GitHub Copilot or managed local models.
 
-ModelBridge is a local bridge that lets [Claude Code](https://www.anthropic.com/claude-code), [OpenAI Codex](https://openai.com/index/introducing-gpt-5-3-codex/), and the [GitHub Copilot app](https://github.com/github/app) use your existing GitHub Copilot subscription instead of separate Anthropic or OpenAI API keys. The Copilot app can keep its own GitHub login while using the account connected to ModelBridge for model inference.
+Kobashi is a local bridge that lets [Claude Code](https://www.anthropic.com/claude-code), [OpenAI Codex](https://openai.com/index/introducing-gpt-5-3-codex/), and the [GitHub Copilot app](https://github.com/github/app) use your existing GitHub Copilot subscription instead of separate Anthropic or OpenAI API keys. The Copilot app can keep its own GitHub login while using the account connected to Kobashi for model inference.
 
 ## Running the app
 
-Use the [native build commands](#building) to generate `dist/ModelBridge.exe` on
-Windows or `dist/ModelBridge.app` on macOS. Run the Windows executable directly.
-On macOS, copy `ModelBridge.app` to Applications and launch it there, not from the
+Use the [native build commands](#building) to generate `dist/Kobashi.exe` on
+Windows or `dist/Kobashi.app` on macOS. Run the Windows executable directly.
+On macOS, copy `Kobashi.app` to Applications and launch it there, not from the
 synced checkout.
-ModelBridge itself needs no additional runtime installation.
+Kobashi itself needs no additional runtime installation.
 
-The desktop app is now named **ModelBridge**. Existing login, settings, ports, and
+The desktop app is now named **Kobashi**. Existing login, settings, ports, and
 client integration identities stay unchanged: state remains in `~/.kobashi`,
 and existing Codex/Copilot provider identifiers remain unchanged while their
-display name becomes **ModelBridge**. The macOS bundle
+display name becomes **Kobashi**. The macOS bundle
 identifier and startup registration keys also retain their existing values, so
 the rename does not create a second set of preferences or providers. When
 replacing an older installation, keep only the renamed app at its installed
 location and update an enabled login item's app path without launching both.
-On Windows, a running legacy app is detected without redirecting ModelBridge
+On Windows, a running legacy app is detected without redirecting Kobashi
 to its old window. Quit the legacy app from its tray menu yourself, then open
-ModelBridge; the upgrade never stops your active connection automatically.
+Kobashi; the upgrade never stops your active connection automatically.
 
 > **macOS first launch — "unidentified developer" warning**  
-> ModelBridge isn't signed with an Apple Developer ID ($99/yr — not worth it for a free tool), so macOS Gatekeeper blocks the first launch. Drag `ModelBridge.app` to `/Applications`, then run this **once** in Terminal to remove the quarantine flag:
+> Kobashi isn't signed with an Apple Developer ID ($99/yr — not worth it for a free tool), so macOS Gatekeeper blocks the first launch. Drag `Kobashi.app` to `/Applications`, then run this **once** in Terminal to remove the quarantine flag:
 > ```bash
-> xattr -dr com.apple.quarantine /Applications/ModelBridge.app
+> xattr -dr com.apple.quarantine /Applications/Kobashi.app
 > ```
 > After that, double-click opens it normally — no warning, no trip through System Settings. (Alternative: right-click the app → **Open** → **Open** in the dialog — works but the `xattr` command is faster and sticks.)
 >
@@ -38,12 +38,12 @@ ModelBridge; the upgrade never stops your active connection automatically.
 1. **Double-click** the app — a native Win32 window opens on Windows, or a Cocoa window on macOS
 2. **Click Not Connected** — on macOS, choose **Add GitHub account** for GitHub device authorization, or **Add a local model** for local setup. After connecting, **Connected** opens the account menu. Windows retains its GitHub sign-in flow.
 3. **Toggle the clients** — enable Claude, Codex, Copilot, WorkBuddy, and/or Google Antigravity
-4. **Connect your clients** — ModelBridge auto-configures `~/.claude/settings.json` and `~/.codex/`. Enabling Copilot registers its provider when the app is available and automatically connects eligible idle local sessions; no preselected session is required.
+4. **Connect your clients** — Kobashi auto-configures `~/.claude/settings.json` and `~/.codex/`. Enabling Copilot registers its provider when the app is available and automatically connects eligible idle local sessions; no preselected session is required.
 
 The Go bridge intercepts API requests on localhost and forwards them to the GitHub Copilot API using your Copilot token. It manages token refresh, config injection, cleanup, and Anthropic↔OpenAI format translation automatically. The application uses only native code and operating-system libraries. The macOS GitHub page only offers device authorization. Click its GitHub URL to open your browser.
 
 If account or Copilot access verification times out after browser authorization,
-keep the sign-in window open. ModelBridge retries verification using the token
+keep the sign-in window open. Kobashi retries verification using the token
 already received, without redeeming the device code again. The temporary token
 is reused for at most 15 minutes and is not saved until verification
 succeeds. Starting another sign-in discards it. Errors identify which verification
@@ -61,16 +61,16 @@ connection recovers without clearing errors from user actions.
 
 Open **Settings** from the main window to change these options:
 
-- **Start at login** starts ModelBridge when you sign in to your computer. Windows
+- **Start at login** starts Kobashi when you sign in to your computer. Windows
   registers the current executable in your account's startup entries; macOS
   registers the app bundle as a user LaunchAgent. Keep the executable or app at
   its installed location. This option is off by default for new installations.
   Existing saved choices are preserved. Startup registration changes only when
-  you explicitly change this setting, not when ModelBridge launches.
-- **Close to system tray** keeps ModelBridge and its enabled bridges running when
-  you close the window and is enabled by default. Use **Show ModelBridge** from the
+  you explicitly change this setting, not when Kobashi launches.
+- **Close to system tray** keeps Kobashi and its enabled bridges running when
+  you close the window and is enabled by default. Use **Show Kobashi** from the
   Windows system tray or macOS menu bar to reopen it. Turning this option off
-  makes closing the window quit ModelBridge and restore client configurations.
+  makes closing the window quit Kobashi and restore client configurations.
 - **Appearance** offers **Auto**, **Light**, and **Dark**. Auto follows the system
   appearance, including later system changes; Light and Dark override it. The
   selection is saved across launches. Appearance lives only in Settings, not
@@ -96,7 +96,7 @@ even when other apps currently use too much memory. A warning asks you to free
 memory before starting; runtime memory limits still apply.
 **Add GitHub account** opens the device-authorization page, with Back to cancel.
 
-ModelBridge bundles a pinned native llama.cpp engine with Metal acceleration. No
+Kobashi bundles a pinned native llama.cpp engine with Metal acceleration. No
 Python, pip, oMLX, Ollama or separately installed inference app is required.
 Models are downloaded as GGUF data from pinned Hugging Face revisions and checked
 against SHA-256. Interrupted downloads resume; verified files are reused.
@@ -115,7 +115,7 @@ inference never falls back to a cloud model. Existing client logins are preserve
 Codex may need a full restart to reload its model picker after the first setup.
 Local Codex catalogs retain the supported `freeform` patch-tool type; `function`
 is not a valid `apply_patch_tool_type` and prevents the client from starting.
-For local Responses API requests, ModelBridge translates Codex freeform tools into
+For local Responses API requests, Kobashi translates Codex freeform tools into
 JSON functions with a string `input`, then restores custom tool calls and their
 streaming events. Tool history and results are translated for subsequent turns.
 Codex still executes `apply_patch` under its own sandbox and approval policy;
@@ -153,8 +153,8 @@ when selected. Recommendations do not overwrite existing manual choices.
 
 Changing the slider rebuilds the native engine's context allocation only while
 no request is running. A busy request keeps its original engine and capacity;
-retry after it finishes. If the replacement fails, ModelBridge attempts to
-restore the previous engine and keeps the saved capacity unchanged. ModelBridge
+retry after it finishes. If the replacement fails, Kobashi attempts to
+restore the previous engine and keeps the saved capacity unchanged. Kobashi
 and coding clients are never restarted automatically. Codex may need a restart
 to reload its cached model catalog. Both K and V remain quantized at 4-bit.
 
@@ -164,7 +164,7 @@ Windows and Intel Macs retain GitHub Copilot sources.
 
 ### WorkBuddy
 
-Enable **WorkBuddy** in ModelBridge to synchronize the active account's available
+Enable **WorkBuddy** in Kobashi to synchronize the active account's available
 models into `~/.workbuddy/models.json`. WorkBuddy's custom model picker shows the
 actual names such as **GPT-6.2 Astra**, **GPT-6.2 Sol**, or the selected
 local model. Select the model you want in WorkBuddy. URLs, keys, supported image
@@ -172,10 +172,10 @@ input, reasoning options, and token limits are configured by the app.
 The App Store build asks for the WorkBuddy configuration folder on first use.
 
 The catalog updates automatically while enabled, including after switching
-ModelBridge accounts or local models. Models explicitly edited in WorkBuddy and
+Kobashi accounts or local models. Models explicitly edited in WorkBuddy and
 unrelated providers are preserved. Named models route to that exact model;
 unavailable selections report an error rather than falling back to another one.
-ModelBridge is the provider, not a model: there is no ModelBridge/Auto model.
+Kobashi is the provider, not a model: there is no Kobashi/Auto model.
 The earlier placeholder is removed automatically when its managed configuration
 is migrated. WorkBuddy's supported alias metadata maps its saved placeholder
 selection to a concrete named model. The bridge itself rejects placeholder
@@ -185,24 +185,24 @@ want in WorkBuddy's model picker.
 
 The independent loopback endpoint is `http://127.0.0.1:18926/v1`
 (`18926 + N` with `--port-offset N`), with placeholder key `PROXY_MANAGED`.
-WorkBuddy uses Chat Completions. ModelBridge translates Requests and Responses
+WorkBuddy uses Chat Completions. Kobashi translates Requests and Responses
 for Responses-only models, including streaming, function calls/results, images,
 and reasoning effort. Chat-compatible and local models keep their native route.
 
 Turning the switch off, disconnecting, or quitting restores managed entries and
 preserves later user edits. The enabled preference survives restarts. Keep
-ModelBridge running; if WorkBuddy has an already-open model picker, reopen it to
+Kobashi running; if WorkBuddy has an already-open model picker, reopen it to
 refresh its catalog. No WorkBuddy application files are modified.
 
 ### Google Antigravity
 
-Enable **Google Antigravity** in ModelBridge to configure Antigravity's Enterprise
+Enable **Google Antigravity** in Kobashi to configure Antigravity's Enterprise
 Gateway (`wireProtocol: "openai"`) in `~/.antigravity/settings.json` and
 `~/.gemini/config/config.json`, fitting within Antigravity's 32-entry custom model
 limit. Models are ordered with the latest `gemini`, `grok`, `astra`, `sol`,
 `terra`, and `luna` first followed by remaining models; supported models expose
 Antigravity's grouped thinking levels — `(Low)`, `(Medium)`, `(High)`, `(XHigh)`,
-`(Max)` — within the 32-entry budget, and ModelBridge sends that exact model and
+`(Max)` — within the 32-entry budget, and Kobashi sends that exact model and
 reasoning effort upstream. Existing requests using a base model ID remain accepted
 with default reasoning behavior.
 
@@ -272,9 +272,9 @@ Bridge toggles show **Working...** in place of their row status without moving
 the layout. Successful actions show no extra notice; errors remain visible.
 Settings uses label-only login/tray rows and a native Appearance selector.
 
-To stop ModelBridge while close to tray is enabled, select **Quit ModelBridge** in the
+To stop Kobashi while close to tray is enabled, select **Quit Kobashi** in the
 tray/menu-bar menu. Settings has no quit link. macOS also supports **Cmd-Q**,
-**ModelBridge > Quit ModelBridge**, and **Dock > Quit**. Quitting stops the bridge process
+**Kobashi > Quit Kobashi**, and **Dock > Quit**. Quitting stops the bridge process
 and runs configuration cleanup; closing to tray does not restart the bridges.
 These desktop settings are available in both native applications.
 `--no-open` remains a headless launch and does not create a Windows
@@ -303,23 +303,23 @@ tray icon or register startup.
 
 ### GitHub Copilot app
 
-Keep the Copilot app signed in with account **A**, and connect ModelBridge to an
-authorized Copilot account **B**, then enable **Copilot** in ModelBridge.
-No selected session is required. If the app is closed, ModelBridge keeps the bridge
+Keep the Copilot app signed in with account **A**, and connect Kobashi to an
+authorized Copilot account **B**, then enable **Copilot** in Kobashi.
+No selected session is required. If the app is closed, Kobashi keeps the bridge
 enabled and configures it automatically when the app starts. Enablement is
-preserved across ModelBridge launches.
+preserved across Kobashi launches.
 The bridge is off by default and does not require either of the other bridges.
 When off, its status reads **Paused**; when on, it reads **Active**.
 
 Enabling the bridge uses the running app's authenticated loopback control API to
-add or update the **ModelBridge** custom provider and register a compatible model.
+add or update the **Kobashi** custom provider and register a compatible model.
 It reads the provider and model back to verify that the app saved the
 configuration and credential.
 Its base URL is `http://127.0.0.1:18925/v1` (`18925 + N` with `--port-offset N`).
 The app stores the placeholder API key `PROXY_MANAGED` in its own credential
-store; ModelBridge never sends its GitHub token to the app.
+store; Kobashi never sends its GitHub token to the app.
 
-ModelBridge keeps the session's current model if account B offers it; otherwise it
+Kobashi keeps the session's current model if account B offers it; otherwise it
 selects the first compatible chat model from B's catalog. It uses the model's
 advertised Responses or Chat Completions protocol, including streaming and tool
 calls. Provider-qualified model IDs saved by the app are matched to their wire
@@ -334,10 +334,10 @@ viewing Settings, when no session is selected, or while a session is running.
 In those cases the bridge stays enabled, and local sessions connect automatically
 once eligible and idle. There is no need to turn the bridge off and on again.
 If you manually change a session's provider, model, reasoning effort, or context
-tier after it has been observed, ModelBridge does not switch it back while enabled.
+tier after it has been observed, Kobashi does not switch it back while enabled.
 New sessions explicitly using another custom provider are also left alone.
 Provisional warmup sessions are left untouched until the app finishes preparing
-them. Immediately before a switch or restoration, ModelBridge also asks the app for
+them. Immediately before a switch or restoration, Kobashi also asks the app for
 live runtime activity with recovery disabled; a database idle flag alone is not
 enough. Busy or unresponsive runtimes wait without being restarted.
 An explicit `idle_without_runtime` result with `is_running: false` is also safe:
@@ -352,25 +352,25 @@ changing the shared provider's default.
 The installed app does not expose an external API for setting the global
 new-session provider. Automatic connection uses supported per-session commands,
 not database writes. A session that starts work immediately may complete its
-first turn using its original provider; ModelBridge waits until it is idle rather
+first turn using its original provider; Kobashi waits until it is idle rather
 than interrupting it. **Active** means the bridge is enabled, not that every
 session is already routed through it.
 
 An unavailable control API, an incompatible app version, or a registration
-that cannot be verified produces an explicit error. ModelBridge reads the app's
+that cannot be verified produces an explicit error. Kobashi reads the app's
 selection database read-only; provider and model changes go through the app.
 A failed or unconfirmed session switch is reported without disabling an
 already registered bridge, so a late switch can still use its endpoint.
-If Copilot exits or disconnects before acknowledging a switch, ModelBridge does not
+If Copilot exits or disconnects before acknowledging a switch, Kobashi does not
 retry that switch automatically or claim it succeeded. Wait until the session
-is idle, then select **ModelBridge** in its model picker to finish connecting. The
+is idle, then select **Kobashi** in its model picker to finish connecting. The
 original selection remains saved for safe restoration; detailed transport
 diagnostics are kept in `~/.kobashi/kobashi.log`.
-If the app's runtime stops responding before a provider switch, ModelBridge leaves
+If the app's runtime stops responding before a provider switch, Kobashi leaves
 it untouched. A successful provider registration cannot repair an unresponsive
 Copilot runtime or confirm that a first message reached it.
 
-Check that **ModelBridge** is selected in the session's model picker, then send a
+Check that **Kobashi** is selected in the session's model picker, then send a
 message to verify inference. On Windows, you can also check catalog access at
 the default endpoint below; adjust the port if using `--port-offset`:
 
@@ -380,28 +380,28 @@ curl.exe --fail --silent --show-error -H "Authorization: Bearer PROXY_MANAGED" h
 
 A model list confirms connectivity and catalog access, not inference. Connection
 refusal means no listener is available at that address; `401` means the API key
-is wrong, the bridge is disabled, or ModelBridge is not connected.
+is wrong, the bridge is disabled, or Kobashi is not connected.
 
 Only requests routed through this provider use account B's model access and
 quota. GitHub repository operations, MCP connections, and other app features
 retain their existing authentication; cloud sessions do not use this local
 endpoint. Selecting a built-in GitHub-hosted model still uses the app's normal
-Copilot account. ModelBridge does not alter the app's GitHub login or environment
-variables. Before automatically switching a session, ModelBridge saves its original
+Copilot account. Kobashi does not alter the app's GitHub login or environment
+variables. Before automatically switching a session, Kobashi saves its original
 provider, model, reasoning effort, and context tier in
 `~/.kobashi/copilot-restore.json`. Disabling Copilot Bridge or disconnecting
-ModelBridge first restores the local sessions that still use its provider, then
+Kobashi first restores the local sessions that still use its provider, then
 stops accepting requests. User-selected replacements are left unchanged.
 If a dependent session is running, restoration fails, or its original selection
 was not saved by an older version, the bridge stays enabled and reports an
 error instead of breaking inference. Wait for the session to become idle, or
 select a different provider in that session, then try again.
 The provider remains registered; remove it in the app yourself if no longer
-needed. Restarting ModelBridge resumes an enabled bridge and re-registers its provider
+needed. Restarting Kobashi resumes an enabled bridge and re-registers its provider
 as needed. Saved original selections survive the restart, and previously managed
 sessions that the user moved to another provider are not switched back.
 
-The model catalog comes from ModelBridge's connected account, independently of
+The model catalog comes from Kobashi's connected account, independently of
 Codex's model checks. Account B must be authorized for this use, and any code sent through it
 must comply with applicable organization policies and subscription terms.
 See [GitHub's BYOK setup documentation](https://docs.github.com/en/copilot/how-tos/github-copilot-app/use-byok-models).
@@ -409,15 +409,15 @@ See [GitHub's BYOK setup documentation](https://docs.github.com/en/copilot/how-t
 <!--
 ### Server and Client
 
-ModelBridge defaults to the local GitHub-backed bridge. Both native applications also
+Kobashi defaults to the local GitHub-backed bridge. Both native applications also
 support this connection:
 
 ```text
-Codex / Claude / Copilot app -> local ModelBridge Client -> remote ModelBridge Server -> GitHub Copilot
+Codex / Claude / Copilot app -> local Kobashi Client -> remote Kobashi Server -> GitHub Copilot
 ```
 
 On the **Server**, connect to GitHub and enable the bridges you want to share.
-Open **Settings > Share this ModelBridge**, set the listen IP and port, and select
+Open **Settings > Share this Kobashi**, set the listen IP and port, and select
 **Enable Server**. The default is `0.0.0.0:18924`. A blank access token generates
 a private token on first use and keeps the existing token afterward. Use
 **Copy token** to give it to trusted clients. To change the token or listen
@@ -448,7 +448,7 @@ HTTP exposes prompts, outputs, and the access token to the network, so use it
 only on a trusted LAN. Clients accept plain HTTP only for literal private,
 link-local, or loopback IP addresses. For hostnames or public access, use
 **HTTPS** with a trusted certificate and a reverse proxy such as Caddy in front
-of a loopback-bound Server. URL path prefixes are supported. ModelBridge does not
+of a loopback-bound Server. URL path prefixes are supported. Kobashi does not
 disable certificate verification, follow remote redirects, or expose its
 management endpoints through the Server.
 
@@ -469,13 +469,13 @@ policy before sharing access.
 ### Codex login and plugin store
 
 Sign in to Codex with ChatGPT to use its plugin store. This account is separate
-from ModelBridge's GitHub connection. ModelBridge preserves `~/.codex/auth.json` and uses
+from Kobashi's GitHub connection. Kobashi preserves `~/.codex/auth.json` and uses
 a non-secret provider-level bearer for inference, so ChatGPT credentials are not
-sent to ModelBridge or GitHub Copilot. It does not set global OpenAI API credentials.
+sent to Kobashi or GitHub Copilot. It does not set global OpenAI API credentials.
 The provider keeps `requires_openai_auth = true` so Codex can display the saved
 ChatGPT account; the explicit provider bearer still controls inference requests.
 
-ModelBridge recovers a managed placeholder login from its saved `auth.json.bak`
+Kobashi recovers a managed placeholder login from its saved `auth.json.bak`
 without replacing a newer login. If no usable backup exists, the app asks you to
 sign in to Codex again. User API keys, `CODEX_API_KEY`, and organization login
 policies are preserved; the plugin store requires Codex's active account to be
@@ -484,7 +484,7 @@ sign-in. Fully quit and reopen Codex yourself to load changed configuration.
 
 ### Codex model compatibility
 
-ModelBridge refreshes the account's Copilot model directory and performs one online
+Kobashi refreshes the account's Copilot model directory and performs one online
 validation round when a Codex client starts. Fully quit Codex and reopen it to
 force a fresh directory read and validation, even when the previous capability
 cache is unchanged. Closing a window alone may leave the client process running.
@@ -499,7 +499,7 @@ counted with their parent, and diagnostic queries such as `codex debug models`
 never count as a startup. The first bridge request can bootstrap discovery before
 the watcher sees the client, without causing a second validation round.
 
-On first setup (or an account switch with no verified cache), ModelBridge prepares the
+On first setup (or an account switch with no verified cache), Kobashi prepares the
 verified directory before injecting the Codex configuration. Open Codex after
 this preparation completes. On subsequent launches, the previous verified
 snapshot remains available while the new startup check runs; a network timeout
@@ -510,10 +510,10 @@ not reload its picker when that file or `config.toml` is rewritten. Therefore,
 new models, removed models, and new effort options found by a startup round are
 saved for the **next full Codex launch**; `/v1/models` reflects them as checks
 finish. If Codex was already open during first setup, fully quit and reopen it
-after preparation. ModelBridge never restarts the client or interrupts a live turn.
+after preparation. Kobashi never restarts the client or interrupts a live turn.
 
 Copilot chat models from any vendor are eligible if they advertise streaming
-and tool calls over Responses or Chat Completions. ModelBridge prefers Responses when both are available. For chat-only models such as Gemini, it translates Codex messages, tool calls and results to Chat Completions and streams Responses events back to Codex. New models are checked
+and tool calls over Responses or Chat Completions. Kobashi prefers Responses when both are available. For chat-only models such as Gemini, it translates Codex messages, tool calls and results to Chat Completions and streams Responses events back to Codex. New models are checked
 with a small, real streaming tool-call request
 before being published to the directory or `/v1/models`. HTTP 200 alone is
 insufficient: the check must finish successfully with a valid tool call. There is
@@ -523,17 +523,17 @@ The same refresh reads the installed Codex client's native catalog. Ultra is a
 client delegation mode: its exact native model metadata and underlying API effort
 must both be supported. Models declaring Ultra or Multi-Agent V2 also require a
 real agent-message roundtrip: the API must generate a message and return its
-complete original payload when replayed. Until that check succeeds, ModelBridge
+complete original payload when replayed. Until that check succeeds, Kobashi
 publishes V1 delegation without Ultra and retains the model's normal API efforts.
 A newly added native model or Ultra mode is discovered and verified automatically.
 A Copilot model absent from the native catalog can still
-appear with its advertised API efforts; ModelBridge cannot invent a client mode that
+appear with its advertised API efforts; Kobashi cannot invent a client mode that
 the installed Codex does not declare.
 
 Parameter compatibility is learned from explicit upstream validation responses.
 Supported alternatives for reasoning context, effort, summary, and text verbosity
 are applied without changing the selected model, conversation, or tools.
-If the upstream API explicitly rejects `service_tier`, ModelBridge omits that field
+If the upstream API explicitly rejects `service_tier`, Kobashi omits that field
 and caches the rejection for that model and account; it never substitutes another
 service tier. HTTP validation errors can be retried before returning the response.
 Streaming failures remain visible and update the rules for subsequent requests,
@@ -549,11 +549,11 @@ If the provider supplies no message, the bridge reports that explicitly rather
 than forwarding an unexplained failure. It never turns a failed stream into a
 successful completion or replays an already-started response. Failures are
 logged in `~/.kobashi/kobashi.log`. Encrypted agent content is forwarded unchanged.
-If Copilot cannot decrypt it, ModelBridge reports the actual failure rather than
+If Copilot cannot decrypt it, Kobashi reports the actual failure rather than
 discarding the message or presenting ciphertext as readable conversation text.
 An agent decryption failure also invalidates that model's cached Ultra/V2
 capability without removing ordinary inference. Explicit Codex feature overrides
-can still force V2; ModelBridge does not change those overrides.
+can still force V2; Kobashi does not change those overrides.
 Use a new V1 conversation without Ultra when this happens. Changing modes does
 not remove encrypted messages from an existing conversation's history.
 
@@ -567,7 +567,7 @@ Real model-access failures still remove a model from the published directory and
 Real request validation errors still teach compatible parameters.
 Codex loads its model-picker catalog when its process starts, not whenever the
 catalog file changes. Models verified after that startup appear the next time
-you reopen Codex. ModelBridge never restarts Codex or interrupts a conversation
+you reopen Codex. Kobashi never restarts Codex or interrupts a conversation
 to refresh the picker.
 
 Each startup round uses at most two concurrent checks, a 45-second timeout per
@@ -579,7 +579,7 @@ startups invalidate late results from older rounds.
 
 ## Diagnostics
 
-ModelBridge appends diagnostic logs to `~/.kobashi/kobashi.log`
+Kobashi appends diagnostic logs to `~/.kobashi/kobashi.log`
 (`%USERPROFILE%\.kobashi\kobashi.log` on Windows). File logging also works when
 the native app has no console. Timestamps use local time with microsecond
 precision; startup records the time-zone offset, app version, platform, and PID.
@@ -650,7 +650,7 @@ both Apple Silicon and Intel bridge binaries and a universal Cocoa executable.
 Windows assembly manifests pad the version to four numeric components
 (for example, `1.0` becomes `1.0.0.0`); each component must be between 0 and 65535.
 
-After a successful build, only `dist/ModelBridge.app` (macOS) or `dist/ModelBridge.exe`
+After a successful build, only `dist/Kobashi.app` (macOS) or `dist/Kobashi.exe`
 (Windows) and `dist/SHA256SUMS.txt` are published back to the checkout. The existing
 release for the other platform is preserved. `SHA256SUMS.txt` lists the Windows
 executable and each file inside the macOS app bundle. The complete bundle is
@@ -675,7 +675,7 @@ Run `go test ./...` for native bridge, compatibility, configuration, transport,
 and packaging checks. On Windows with a graphical login session, this also
 exercises native controls, fixed DPI-scaled sizing, persisted settings, and
 close-to-tray/quit behavior using an isolated home and different loopback ports.
-Run `go run ./cmd/modelbridge --no-open` for headless development. `--home <directory>` and
+Run `go run ./cmd/kobashi --no-open` for headless development. `--home <directory>` and
 `--port-offset <offset>` isolate client configuration and ports;
 `--no-startup-registration` leaves OS startup registration unchanged.
 
@@ -718,32 +718,32 @@ The lifecycle checks exercise the fixed window size, close-to-tray setting, menu
 restore entry, repeated restoration, minimization, and the termination callback.
 Actual menu-bar/Dock activation, Cmd-Q/Dock Quit delivery, and live
 inference continuity still need a hands-on macOS smoke test. Never stop a running
-ModelBridge instance from an automated test.
+Kobashi instance from an automated test.
 
 The opt-in `TestInstalledCopilotLiveChat` checks the real app's first-message
 path. Set `KOBASHI_TEST_COPILOT_LIVE_SESSION` to a newly created, unused,
 unselected disposable local chat ID. The check requires a saved authorized
-ModelBridge account, an unused default Copilot port, and no existing sessions
-dependent on ModelBridge. It connects only that chat, sends `hi` through the app,
+Kobashi account, an unused default Copilot port, and no existing sessions
+dependent on Kobashi. It connects only that chat, sends `hi` through the app,
 requires a real reply through the bridge, and restores the original model.
 The first inference request must start within 15 seconds of sending `hi`;
 an eventual reply after a stalled send does not pass. Set
 `KOBASHI_TEST_COPILOT_DORMANT=1` to additionally require a confirmed
 `idle_without_runtime` starting state, separating cold startup from a live
 provider replacement.
-It never stops a running ModelBridge or switches the user's selected chat. Archive
+It never stops a running Kobashi or switches the user's selected chat. Archive
 the disposable chat after the check.
 
 If dispatch stalls, compare a separate unused chat using the app's built-in
-provider with ModelBridge disabled. Distinguish time spent inside the app before
+provider with Kobashi disabled. Distinguish time spent inside the app before
 `session.send` from bridge request and upstream response time. A slow built-in
 control does not waive the 15-second bridge check or establish a specific
 extension as the cause.
 
 For a safe hands-on check while your real bridge stays running, run
-`go run ./cmd/build -test-mac -smoke`. This opens **ModelBridge Lifecycle Test (no bridge)** with a
+`go run ./cmd/build -test-mac -smoke`. This opens **Kobashi Lifecycle Test (no bridge)** with a
 different bundle identifier, a counter, and a disposable child's PID. Close its
-window, wait, and select **Show ModelBridge** from its menu-bar icon: the counter
+window, wait, and select **Show Kobashi** from its menu-bar icon: the counter
 should advance and the PID should stay the same. Repeat after minimizing and
 hiding. Quit **only the test
 app** with Cmd-Q; rerun to check Dock > Quit. The terminal confirms its child has
@@ -752,7 +752,7 @@ cleanup. The temporary test bundle is removed when the test exits.
 
 ## Acknowledgments
 
-ModelBridge is based on [Kobashi](https://github.com/xjin6/kobashi), originally created by [Xin Jin](https://github.com/xjin6).
+Kobashi is based on [Kobashi](https://github.com/xjin6/kobashi), originally created by [Xin Jin](https://github.com/xjin6).
 
 ## License
 

@@ -21,18 +21,18 @@ if a.runtime_dir:runtime_command+=['--runtime-dir',a.runtime_dir]
 subprocess.run(runtime_command,check=True)
 # Generate the same product icon without altering tracked artwork or other builds.
 iconset=output/'AppIcon.iconset'
-subprocess.run(['xcrun','--toolchain','XcodeDefault','swift','-module-cache-path',str(output/'swift-cache'),str(source/'macos/icon.swift'),str(source/'assets/modelbridge-icon.png'),str(iconset)],check=True)
+subprocess.run(['xcrun','--toolchain','XcodeDefault','swift','-module-cache-path',str(output/'swift-cache'),str(source/'macos/icon.swift'),str(source/'assets/kobashi-icon.png'),str(iconset)],check=True)
 subprocess.run(['/usr/bin/iconutil','-c','icns',str(iconset),'-o',str(store/'AppIcon.icns')],check=True)
 version=json.loads(store_metadata.read_text())['version']
-project=store/'ModelBridge.xcodeproj';archive=output/'ModelBridge.xcarchive'
-command=['xcodebuild','-project',str(project),'-scheme','ModelBridge','-configuration','Release','-destination','generic/platform=macOS','-archivePath',str(archive),'-derivedDataPath',str(output/'DerivedData'),'DEVELOPMENT_TEAM='+a.team,'MARKETING_VERSION='+version,'CURRENT_PROJECT_VERSION='+a.build,'-allowProvisioningUpdates','archive']
+project=store/'Kobashi.xcodeproj';archive=output/'Kobashi.xcarchive'
+command=['xcodebuild','-project',str(project),'-scheme','Kobashi','-configuration','Release','-destination','generic/platform=macOS','-archivePath',str(archive),'-derivedDataPath',str(output/'DerivedData'),'DEVELOPMENT_TEAM='+a.team,'MARKETING_VERSION='+version,'CURRENT_PROJECT_VERSION='+a.build,'-allowProvisioningUpdates','archive']
 if a.unsigned:command+=['CODE_SIGNING_ALLOWED=NO']
 with (output/'archive.log').open('w') as log:
     subprocess.run(command,stdout=log,stderr=subprocess.STDOUT,check=True)
-app=archive/'Products/Applications/ModelBridge.app'
+app=archive/'Products/Applications/Kobashi.app'
 subprocess.run(['python3',str(root/'scripts/check-app-store-apis.py'),str(app)],check=True)
 if a.unsigned:
-    subprocess.run(['/usr/bin/codesign','--force','--sign','-','--entitlements',str(store/'ModelBridge.entitlements'),str(app)],check=True)
+    subprocess.run(['/usr/bin/codesign','--force','--sign','-','--entitlements',str(store/'Kobashi.entitlements'),str(app)],check=True)
 else:
     export=output/'export'
     options={'method':'app-store-connect','destination':'export','signingStyle':'automatic','teamID':a.team,'manageAppVersionAndBuildNumber':False,'uploadSymbols':True}
@@ -40,9 +40,9 @@ else:
     with (output/'export.log').open('w') as log:
         subprocess.run(['xcodebuild','-exportArchive','-archivePath',str(archive),'-exportPath',str(export),'-exportOptionsPlist',str(output/'ExportOptions.plist'),'-allowProvisioningUpdates'],stdout=log,stderr=subprocess.STDOUT,check=True)
 subprocess.run(['/usr/bin/codesign','--verify','--deep','--strict',str(app)],check=True)
-subprocess.run([str(app/'Contents/MacOS/ModelBridge'),'--store-self-test'],check=True,timeout=120)
+subprocess.run([str(app/'Contents/MacOS/Kobashi'),'--store-self-test'],check=True,timeout=120)
 commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
 dirty=bool(subprocess.check_output(['git','status','--porcelain'],cwd=root,text=True).strip())
-receipt={'productName':'ModelBridge','bundleId':'com.pomegram.modelbridge','version':version,'build':a.build,'sourceCommit':commit,'sourceDirty':dirty,'appSandbox':True,'runtimeBundled':True,'uploaded':False,'mainInstalledAppReplaced':False,'screenshotsUpdated':False,'archive':str(archive)}
+receipt={'productName':'Kobashi','bundleId':'com.pomegram.kobashi','version':version,'build':a.build,'sourceCommit':commit,'sourceDirty':dirty,'appSandbox':True,'runtimeBundled':True,'uploaded':False,'mainInstalledAppReplaced':False,'screenshotsUpdated':False,'archive':str(archive)}
 (output/'candidate.json').write_text(json.dumps(receipt,indent=2)+'\n')
 print(json.dumps(receipt,indent=2))

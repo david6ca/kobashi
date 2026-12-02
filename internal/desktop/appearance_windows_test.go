@@ -108,7 +108,7 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 	active = w
 	defer func() { active = nil }()
 	w.fonts()
-	class := windowClass{Procedure: syscall.NewCallback(windowProc), Name: wide("ModelBridgeAppearanceTest")}
+	class := windowClass{Procedure: syscall.NewCallback(windowProc), Name: wide("KobashiAppearanceTest")}
 	class.Size = uint32(unsafe.Sizeof(class))
 	if proc("RegisterClassExW", uintptr(unsafe.Pointer(&class))) == 0 {
 		t.Fatal("could not register isolated UI test class")
@@ -129,8 +129,8 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range w.controls {
-		if c.id == 1 && c.title != "ModelBridge" {
-			t.Fatal("native branding must use ModelBridge", c.id, c.title)
+		if c.id == 1 && c.title != "Kobashi" {
+			t.Fatal("native branding must use Kobashi", c.id, c.title)
 		}
 	}
 	// Keep native calls on the window's creating thread; t.Run uses another goroutine.
@@ -374,7 +374,7 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 		if strings.ReplaceAll(c.title, "&", "") == "Copy Copilot setup" {
 			t.Fatal("Copilot setup copy action is still present")
 		}
-		if strings.ReplaceAll(c.title, "&", "") == "Quit ModelBridge" {
+		if strings.ReplaceAll(c.title, "&", "") == "Quit Kobashi" {
 			t.Fatal("Settings quit link is still present")
 		}
 	}

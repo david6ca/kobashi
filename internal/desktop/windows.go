@@ -18,9 +18,9 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/david6ca/modelbridge/assets"
-	"github.com/david6ca/modelbridge/internal/bridge"
-	"github.com/david6ca/modelbridge/internal/localization"
+	"github.com/david6ca/kobashi/assets"
+	"github.com/david6ca/kobashi/internal/bridge"
+	"github.com/david6ca/kobashi/internal/localization"
 )
 
 var user = syscall.NewLazyDLL("user32.dll")
@@ -177,15 +177,15 @@ func proc(name string, args ...uintptr) uintptr {
 func wide(value string) *uint16 { p, _ := syscall.UTF16PtrFromString(value); return p }
 
 func ShowError(message string) {
-	proc("MessageBoxW", 0, uintptr(unsafe.Pointer(wide(message))), uintptr(unsafe.Pointer(wide("ModelBridge"))), 0x10)
+	proc("MessageBoxW", 0, uintptr(unsafe.Pointer(wide(message))), uintptr(unsafe.Pointer(wide("Kobashi"))), 0x10)
 }
 func checkExistingWindow(h uintptr) error {
 	var title [256]uint16
 	if proc("GetWindowTextW", h, uintptr(unsafe.Pointer(&title[0])), uintptr(len(title))) == 0 {
-		return errors.New("could not identify the running bridge; quit it from its tray menu, then open ModelBridge")
+		return errors.New("could not identify the running bridge; quit it from its tray menu, then open Kobashi")
 	}
-	if name := syscall.UTF16ToString(title[:]); name != "ModelBridge" {
-		return fmt.Errorf("%s is already running. Quit it from its tray menu, then open ModelBridge.", name)
+	if name := syscall.UTF16ToString(title[:]); name != "Kobashi" {
+		return fmt.Errorf("%s is already running. Quit it from its tray menu, then open Kobashi.", name)
 	}
 	return nil
 }
@@ -285,7 +285,7 @@ func (w *Window) build() error {
 		{"COMBOBOX", "", "settings", idLanguage, 200, 180, 176, 32, 0x10000 | 0x200000 | 3},
 		/*
 			{"BUTTON", "Connect to &Server", "settings", idClientView, 32, 294, 164, 28, 0x10000},
-			{"BUTTON", "Share this &ModelBridge", "settings", idServerView, 204, 294, 164, 28, 0x10000},
+			{"BUTTON", "Share this &Kobashi", "settings", idServerView, 204, 294, 164, 28, 0x10000},
 			{"STATIC", "Connect to Server", "client", 20, 32, 70, 336, 28, 0},
 			{"STATIC", "Server URL", "client", 21, 32, 112, 336, 20, 0},
 			{"EDIT", "", "client", idRemoteURL, 32, 136, 336, 26, 0x10000 | 0x80 | 0x800000},
@@ -293,7 +293,7 @@ func (w *Window) build() error {
 			{"EDIT", "", "client", idRemoteToken, 32, 196, 336, 26, 0x10000 | 0x80 | 0x20 | 0x800000},
 			{"BUTTON", "&Find Servers", "client", idDiscover, 32, 238, 164, 32, 0x10000},
 			{"BUTTON", "&Connect", "client", idRemoteConnect, 204, 238, 164, 32, 0x10000},
-			{"STATIC", "Share this ModelBridge", "server", 23, 32, 70, 336, 28, 0},
+			{"STATIC", "Share this Kobashi", "server", 23, 32, 70, 336, 28, 0},
 			{"STATIC", "Listen IP:port", "server", 24, 32, 112, 336, 20, 0},
 			{"EDIT", "", "server", idListen, 32, 136, 336, 26, 0x10000 | 0x80 | 0x800000},
 			{"STATIC", "Access token (blank keeps or generates one)", "server", 25, 32, 172, 336, 20, 0},
@@ -381,7 +381,7 @@ func appIcon() uintptr {
 func (w *Window) addTray() error {
 	n := notifyIcon{HWnd: w.Handle, ID: 1, Flags: 7, Message: trayMessage, Icon: w.icon}
 	n.Size = uint32(unsafe.Sizeof(n))
-	copy(n.Tip[:], syscall.StringToUTF16("ModelBridge"))
+	copy(n.Tip[:], syscall.StringToUTF16("Kobashi"))
 	ok, _, err := shell.NewProc("Shell_NotifyIconW").Call(0, uintptr(unsafe.Pointer(&n)))
 	w.tray = ok != 0
 	if !w.tray {
@@ -1034,9 +1034,9 @@ func (w *Window) fixedSize(x, y int) {
 func (w *Window) trayMenu() {
 	menu := proc("CreatePopupMenu")
 	defer proc("DestroyMenu", menu)
-	proc("AppendMenuW", menu, 0, 1, uintptr(unsafe.Pointer(wide(w.tr("Show ModelBridge")))))
+	proc("AppendMenuW", menu, 0, 1, uintptr(unsafe.Pointer(wide(w.tr("Show Kobashi")))))
 	proc("AppendMenuW", menu, 0, 3, uintptr(unsafe.Pointer(wide(w.tr("Privacy Statement")))))
-	proc("AppendMenuW", menu, 0, 2, uintptr(unsafe.Pointer(wide(w.tr("Quit ModelBridge")))))
+	proc("AppendMenuW", menu, 0, 2, uintptr(unsafe.Pointer(wide(w.tr("Quit Kobashi")))))
 	var p point
 	proc("GetCursorPos", uintptr(unsafe.Pointer(&p)))
 	proc("SetForegroundWindow", w.Handle)
@@ -1329,7 +1329,7 @@ func Run(app *bridge.App, hidden bool) error {
 		return err
 	}
 	defer user.NewProc("UnregisterClassW").Call(uintptr(unsafe.Pointer(wide("KobashiNativeWindow"))), 0)
-	h, _, err := user.NewProc("CreateWindowExW").Call(windowExtendedStyle, uintptr(unsafe.Pointer(wide("KobashiNativeWindow"))), uintptr(unsafe.Pointer(wide("ModelBridge"))), windowStyle, 100, 100, windowWidth, windowHeight, 0, 0, 0, 0)
+	h, _, err := user.NewProc("CreateWindowExW").Call(windowExtendedStyle, uintptr(unsafe.Pointer(wide("KobashiNativeWindow"))), uintptr(unsafe.Pointer(wide("Kobashi"))), windowStyle, 100, 100, windowWidth, windowHeight, 0, 0, 0, 0)
 	if h == 0 {
 		return err
 	}

@@ -83,7 +83,7 @@ func (l *localManager) installRuntime(ctx context.Context) error {
 	if _, err := os.Stat(filepath.Join(root, "llama-server")); err == nil {
 		for _, name := range nativeRuntime.Files {
 			if _, err := os.Stat(filepath.Join(root, name)); err != nil {
-				return errors.New("Local model runtime is incomplete. Reinstall ModelBridge")
+				return errors.New("Local model runtime is incomplete. Reinstall Kobashi")
 			}
 		}
 		return nil
@@ -324,7 +324,7 @@ func (l *localManager) startRuntimeAtContext(ctx context.Context, id string, tar
 		return nil
 	}
 	if _, err := os.Stat(l.runtimeExecutable()); err != nil {
-		return errors.New("Local runtime is unavailable. Reinstall ModelBridge")
+		return errors.New("Local runtime is unavailable. Reinstall Kobashi")
 	}
 	model, ok := findLocalModel(id)
 	if !ok {

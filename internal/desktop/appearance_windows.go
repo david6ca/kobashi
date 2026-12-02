@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/david6ca/modelbridge/assets"
+	"github.com/david6ca/kobashi/assets"
 )
 
 const (

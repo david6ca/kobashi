@@ -7,7 +7,7 @@ enum L10n {
         guard let url = Bundle.main.url(forResource: "catalog", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            fatalError("Missing ModelBridge localization catalog")
+            fatalError("Missing Kobashi localization catalog")
         }
         return value
     }()
@@ -714,14 +714,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         let appItem = NSMenuItem()
         main.addItem(appItem)
         let appMenu = NSMenu()
-        let about = appMenu.addItem(withTitle: L("About ModelBridge"), action: #selector(showAbout), keyEquivalent: "")
+        let about = appMenu.addItem(withTitle: L("About Kobashi"), action: #selector(showAbout), keyEquivalent: "")
         about.target = self
         addProductMenuItems(to: appMenu)
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: L("Hide ModelBridge"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: L("Hide Kobashi"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(withTitle: L("Show All"), action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: L("Quit ModelBridge"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: L("Quit Kobashi"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         let edit = NSMenuItem()
         main.addItem(edit)
@@ -779,17 +779,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem?.button?.image = menuBarIcon()
         statusItem?.button?.imagePosition = .imageOnly
-        statusItem?.button?.toolTip = "ModelBridge"
-        statusItem?.button?.setAccessibilityLabel("ModelBridge")
+        statusItem?.button?.toolTip = "Kobashi"
+        statusItem?.button?.setAccessibilityLabel("Kobashi")
         statusItem?.menu = makeStatusMenu()
     }
 
     func makeStatusMenu() -> NSMenu {
         let menu = NSMenu()
-        let show = menu.addItem(withTitle: L("Show ModelBridge"), action: #selector(showWindow), keyEquivalent: "")
+        let show = menu.addItem(withTitle: L("Show Kobashi"), action: #selector(showWindow), keyEquivalent: "")
         show.target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: L("Quit ModelBridge"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: L("Quit Kobashi"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         return menu
     }
 
@@ -983,7 +983,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         window = NSWindow(contentRect: NSRect(origin: .zero, size: windowSize),
                           styleMask: [.titled, .closable, .miniaturizable],
                           backing: .buffered, defer: false)
-        window.title = "ModelBridge"
+        window.title = "Kobashi"
         window.titleVisibility = .hidden
         window.delegate = self
         window.isReleasedWhenClosed = false
@@ -1085,9 +1085,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         add(language, key: "language", group: "settings", y: 164, height: 32, x: 200, width: 176)
         /*
         button("Connect to Server", key: "clientView", group: "settings", y: 316, action: #selector(clientView), width: 164, height: 32)
-        button("Share this ModelBridge", key: "serverView", group: "settings", y: 316, action: #selector(serverView), x: 204, width: 164, height: 32)
+        button("Share this Kobashi", key: "serverView", group: "settings", y: 316, action: #selector(serverView), x: 204, width: 164, height: 32)
         label("Connect to Server", key: "clientTitle", group: "client", y: 70, height: 28, size: 18)
-        label("Share this ModelBridge", key: "serverTitle", group: "server", y: 70, height: 28, size: 18)
+        label("Share this Kobashi", key: "serverTitle", group: "server", y: 70, height: 28, size: 18)
         label("Server URL", key: "remoteURLLabel", group: "client", y: 120, height: 20, size: 12)
         label("Server access token", key: "remoteTokenLabel", group: "client", y: 190, height: 20, size: 12)
         label("Listen IP:port", key: "listenLabel", group: "server", y: 120, height: 20, size: 12)
@@ -1125,9 +1125,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         startupDeadline = Date().addingTimeInterval(10)
         guard let resources = Bundle.main.resourceURL else { showError("The app bundle has no resources."); return }
         #if arch(arm64)
-        let binary = "modelbridge-arm64"
+        let binary = "kobashi-arm64"
         #else
-        let binary = "modelbridge-x64"
+        let binary = "kobashi-x64"
         #endif
         let process = Process()
         process.executableURL = resources.appendingPathComponent("bin/\(binary)")
@@ -1203,7 +1203,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
                     return
                 }
                 let detail = connectionFailure
-                    ? "Could not connect to ModelBridge's local bridge. See ~/.kobashi/kobashi.log."
+                    ? "Could not connect to Kobashi's local bridge. See ~/.kobashi/kobashi.log."
                     : finalMessage
                 completion(finalResult, detail)
             }
@@ -1346,7 +1346,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
                         let menu = NSMenu()
                         for server in servers {
                             guard let url = server["url"] as? String else { continue }
-                            let item = NSMenuItem(title: "\(server["name"] as? String ?? "ModelBridge") - \(url)",
+                            let item = NSMenuItem(title: "\(server["name"] as? String ?? "Kobashi") - \(url)",
                                                   action: #selector(self.selectServer(_:)), keyEquivalent: "")
                             item.target = self
                             item.representedObject = url
@@ -2063,7 +2063,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         if !NSWorkspace.shared.open(url) { notice = "Could not open GitHub."; render() }
     }
     @objc func openProject() {
-        if !NSWorkspace.shared.open(URL(string: "https://github.com/david6ca/modelbridge")!) {
+        if !NSWorkspace.shared.open(URL(string: "https://github.com/david6ca/kobashi")!) {
             notice = "Could not open the project page."
             render()
         }
@@ -2106,7 +2106,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
     }
     func showError(_ message: String) {
         let alert = NSAlert()
-        alert.messageText = "ModelBridge"
+        alert.messageText = "Kobashi"
         alert.informativeText = L(message)
         alert.alertStyle = .warning
         alert.runModal()

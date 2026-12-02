@@ -252,7 +252,7 @@ type workBuddyStreamCall struct {
 
 func workBuddyChatStream(source io.Reader, w http.ResponseWriter, model string) (bool, error) {
 	terminal := errors.New("WorkBuddy response complete")
-	id, created := "chatcmpl-modelbridge", time.Now().Unix()
+	id, created := "chatcmpl-kobashi", time.Now().Unix()
 	calls := map[int]*workBuddyStreamCall{}
 	texts := map[int]string{}
 	roleSent := false

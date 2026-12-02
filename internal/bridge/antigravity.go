@@ -585,7 +585,7 @@ func (a *App) prepareAntigravityRequest(w http.ResponseWriter, r *http.Request, 
 	if r.Method == "GET" {
 		list := []any{}
 		for _, choice := range antigravityModelChoices(models) {
-			list = append(list, object{"id": choice.id, "name": choice.name, "object": "model", "owned_by": "modelbridge"})
+			list = append(list, object{"id": choice.id, "name": choice.name, "object": "model", "owned_by": "kobashi"})
 		}
 		respond(w, 200, object{"object": "list", "data": list})
 		return false
@@ -598,7 +598,7 @@ func (a *App) prepareAntigravityRequest(w http.ResponseWriter, r *http.Request, 
 	requested := str(body["model"])
 	chosen, effort := resolveAntigravityModel(models, requested)
 	if chosen == nil {
-		respond(w, 400, object{"error": "This Google Antigravity model is unavailable for the selected ModelBridge account; choose a current model"})
+		respond(w, 400, object{"error": "This Google Antigravity model is unavailable for the selected Kobashi account; choose a current model"})
 		return false
 	}
 	body["model"] = chosen["id"]

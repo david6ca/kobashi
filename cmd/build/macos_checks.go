@@ -36,7 +36,7 @@ func checkMacHarness(test string) error {
 	if err != nil {
 		return err
 	}
-	workspace, err := os.MkdirTemp(temp, "modelbridge-cocoa-check-")
+	workspace, err := os.MkdirTemp(temp, "kobashi-cocoa-check-")
 	if err != nil {
 		return err
 	}
@@ -77,11 +77,11 @@ func checkMacHarness(test string) error {
 	if err = os.WriteFile(filepath.Join(workspace, "main.swift"), append([]byte(strings.SplitN(string(source), entry, 2)[0]+"\n"), harness...), 0600); err != nil {
 		return err
 	}
-	app := filepath.Join(workspace, "ModelBridge Lifecycle Test.app", "Contents")
+	app := filepath.Join(workspace, "Kobashi Lifecycle Test.app", "Contents")
 	if err = os.MkdirAll(filepath.Join(app, "MacOS"), 0700); err != nil {
 		return err
 	}
-	for _, name := range []string{"modelbridge-icon.png", "github.png", "claude.png", "codex.png", "workbuddy.png", "antigravity.png"} {
+	for _, name := range []string{"kobashi-icon.png", "github.png", "claude.png", "codex.png", "workbuddy.png", "antigravity.png"} {
 		if err = copyFile(filepath.Join(root, "assets", name), filepath.Join(app, "Resources", name)); err != nil {
 			return err
 		}
@@ -89,7 +89,7 @@ func checkMacHarness(test string) error {
 	if err := copyFile(filepath.Join(root, "internal", "localization", "catalog.json"), filepath.Join(app, "Resources", "catalog.json")); err != nil {
 		return err
 	}
-	plist := `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>lifecycle-check</string><key>CFBundleName</key><string>ModelBridge Lifecycle Test</string><key>CFBundleIdentifier</key><string>com.xjin6.kobashi.lifecycle-test</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>`
+	plist := `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>lifecycle-check</string><key>CFBundleName</key><string>Kobashi Lifecycle Test</string><key>CFBundleIdentifier</key><string>com.xjin6.kobashi.lifecycle-test</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>`
 	if err = os.WriteFile(filepath.Join(app, "Info.plist"), []byte(plist), 0600); err != nil {
 		return err
 	}

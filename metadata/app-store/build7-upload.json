@@ -1,6 +1,6 @@
 {
   "appId": "6833990021",
-  "bundleId": "com.pomegram.modelbridge",
+  "bundleId": "com.pomegram.kobashi",
   "version": "1.0",
   "build": "7",
   "sourceCommit": "c53b1dcdde1c20f900d6f07d5f14130260de4a2f",
@@ -30,7 +30,7 @@
   "reviewReplySent": false,
   "mainInstalledAppReplaced": false,
   "screenshotsUpdated": false,
-  "appName": "ModelBridge",
+  "appName": "Kobashi",
   "teamId": "5QT5FT4PVP",
   "uploadTool": "Xcode CLI altool",
   "appleUploadReceipt": "UPLOAD SUCCEEDED with no errors",

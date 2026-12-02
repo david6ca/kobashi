@@ -1,18 +1,18 @@
-# ModelBridge · App Store GTM
+# Kobashi · App Store GTM
 
 Current release status (2026-11-14): **1.0 (8) was resubmitted and is Waiting for Review**. Submission `6d6ea2ba-2021-4624-869f-de1b2dd706ed` was visibly confirmed in the signed-in embedded browser at 23:33 (Asia/Shanghai). The build comes from pushed source `3dd3d04e5c8b843f091e159e8845a7db4339d67b` and includes the localized About credit to Xin Jin and README links to the original Kobashi project. See `build8-upload.json` and `review-submission-build8.json`.
 
-The exact signed app extracted from that uploaded package is installed at `/Applications/ModelBridge.app`; file contents and symlinks match, without rebuilding or re-signing. The running process was not restarted. This is now the required Mac local-install workflow, with no personal ordinary variant.
+The exact signed app extracted from that uploaded package is installed at `/Applications/Kobashi.app`; file contents and symlinks match, without rebuilding or re-signing. The running process was not restarted. This is now the required Mac local-install workflow, with no personal ordinary variant.
 
 The native-runtime/server-entitlement Review Notes were saved and read back, build 8 was selected, standard-encryption/no-France export compliance was saved, and Add for Review validation passed. The previous submission was Removed and had no reply action, so the complete explanation was supplied in App Review Information instead of a separate message. Existing 13-locale listings/screenshots and published privacy decisions are retained. Public release remains manual after approval. Historical records below refer to earlier preparation stages.
 
-Prepared 2026-11-11. Product name: **ModelBridge**. No publisher-brand prefix or suffix.
+Prepared 2026-11-11. Product name: **Kobashi**. No publisher-brand prefix or suffix.
 
 ## Deliverables
 
 - `metadata.json`: 13 localized Mac listing drafts, category recommendation, concise captions and screenshot paths. All name/subtitle/promotional-text/description/keyword length limits checked. App Store Connect locale IDs map to the product's 13 locale IDs.
 - `screenshots/<product-locale>/`: two 2560 × 1600 PNGs per locale, captured from the actual native candidate controls with synthetic account/usage data. They show implemented client controls and Settings. They are candidate previews, not proof of App Store eligibility or a live authenticated account.
-- `../site/`: 13 localized privacy pages and 13 support pages. These are local static files; public HTTPS pages were deployed to the independent `modelbridge` Cloudflare Pages project at `https://modelbridge-ev3.pages.dev/`; App Store URL fields are being updated.
+- `../site/`: 13 localized privacy pages and 13 support pages. These are local static files; public HTTPS pages were deployed to the independent `kobashi` Cloudflare Pages project at `https://kobashi-ev3.pages.dev/`; App Store URL fields are being updated.
 - `review-notes.md`: truthful review handoff for the current candidate, including the reasons it is not ready to submit.
 - `../../internal/localization/catalog.json`: shared native UI/privacy text for all 13 locales. macOS includes the catalog and declares the locales in Info.plist; Windows embeds it.
 
@@ -20,11 +20,11 @@ Product locales: `en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `de`, `fr`, `pt-BR`, `e
 
 ## App Store Connect — 2026-11-13
 
-[ModelBridge](https://appstoreconnect.apple.com/apps/6833990021/distribution/info): Apple ID `6833990021`, Bundle ID `com.pomegram.modelbridge`, SKU `modelbridge-macos`, macOS version `1.0`, primary language English (US), Developer Tools category, limited user access.
+[Kobashi](https://appstoreconnect.apple.com/apps/6833990021/distribution/info): Apple ID `6833990021`, Bundle ID `com.pomegram.kobashi`, SKU `kobashi-macos`, macOS version `1.0`, primary language English (US), Developer Tools category, limited user access.
 
 All 13 localized names/subtitles, promotional text, descriptions, keywords and support URLs are saved. Each locale has two custom screenshots named `804539a-<locale>-*.png`; these replace the old pink GitHub mark/account-text gallery. Capture uses the actual APP_STORE native controls with synthetic data, preserved native chrome and aspect ratio. They do not prove authenticated provider access.
 
-Privacy/support pages are live at `https://modelbridge-ev3.pages.dev/<product-locale>/privacy/` and `/support/`. The public privacy policy URL is saved. The user-approved App Privacy label is published: linked User ID for App Functionality; linked Photos/Videos and Other User Content for App Functionality and Other Purposes; no tracking. The age questionnaire is saved as 4+, pricing is free, and 174 territories are selected for availability after release, with France excluded at the user's request. Review contact and preparation notes are saved privately in Apple. Release mode is manual. No App Review submission has been made.
+Privacy/support pages are live at `https://kobashi-ev3.pages.dev/<product-locale>/privacy/` and `/support/`. The public privacy policy URL is saved. The user-approved App Privacy label is published: linked User ID for App Functionality; linked Photos/Videos and Other User Content for App Functionality and Other Purposes; no tracking. The age questionnaire is saved as 4+, pricing is free, and 174 territories are selected for availability after release, with France excluded at the user's request. Review contact and preparation notes are saved privately in Apple. Release mode is manual. No App Review submission has been made.
 
 ## App Store candidate
 

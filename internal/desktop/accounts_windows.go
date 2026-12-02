@@ -19,7 +19,7 @@ func (w *Window) showAccounts() error {
 	}
 	if !accountClassRegistered {
 		accountPopupCallback = syscall.NewCallback(accountPopupProc)
-		class := windowClass{Procedure: accountPopupCallback, Name: wide("ModelBridgeAccountPopup"),
+		class := windowClass{Procedure: accountPopupCallback, Name: wide("KobashiAccountPopup"),
 			Cursor: proc("LoadCursorW", 0, 32512)}
 		class.Size = uint32(unsafe.Sizeof(class))
 		if proc("RegisterClassExW", uintptr(unsafe.Pointer(&class))) == 0 {
@@ -54,13 +54,13 @@ func (w *Window) showAccounts() error {
 		y = max(int(monitor.Work.Top), min(y, int(monitor.Work.Bottom)-popupHeight))
 	}
 	w.accountOffset = 0
-	w.accountPopup = proc("CreateWindowExW", 0x80, uintptr(unsafe.Pointer(wide("ModelBridgeAccountPopup"))),
+	w.accountPopup = proc("CreateWindowExW", 0x80, uintptr(unsafe.Pointer(wide("KobashiAccountPopup"))),
 		uintptr(unsafe.Pointer(wide("Accounts"))), 0x80800000,
 		uintptr(x), uintptr(y), uintptr(width), uintptr(popupHeight), w.Handle, 0, 0, 0)
 	if w.accountPopup == 0 {
 		return errors.New("could not open the accounts popup")
 	}
-	w.accountList = proc("CreateWindowExW", 0, uintptr(unsafe.Pointer(wide("ModelBridgeAccountPopup"))), 0,
+	w.accountList = proc("CreateWindowExW", 0, uintptr(unsafe.Pointer(wide("KobashiAccountPopup"))), 0,
 		0x50200000, 0, 0, uintptr(282*w.dpi/96), uintptr(height*w.dpi/96), w.accountPopup, 0, 0, 0)
 	if w.accountList == 0 {
 		w.closeAccounts()

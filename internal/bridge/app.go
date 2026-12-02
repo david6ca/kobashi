@@ -203,7 +203,7 @@ func (a *App) report(err error) {
 	if err == nil {
 		return
 	}
-	log.Printf("ModelBridge: %v", err)
+	log.Printf("Kobashi: %v", err)
 	a.mu.Lock()
 	a.lastError = err.Error()
 	a.mu.Unlock()
@@ -218,10 +218,10 @@ func (a *App) Start() error {
 			for _, l := range listeners {
 				l.Close()
 			}
-			return fmt.Errorf("port %d is already in use; quit the existing ModelBridge (or legacy Kobashi2/Kobashi) yourself before switching versions: %w", port, err)
+			return fmt.Errorf("port %d is already in use; quit the existing Kobashi (or legacy Kobashi2/ModelBridge) yourself before switching versions: %w", port, err)
 		}
 		listeners = append(listeners, listener)
-		log.Printf("ModelBridge listening address=%s", listener.Addr())
+		log.Printf("Kobashi listening address=%s", listener.Addr())
 	}
 	for i, handler := range handlers {
 		server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second,
@@ -250,7 +250,7 @@ func (a *App) initialize() {
 		a.ready = true
 		connected := a.state.active()
 		a.mu.Unlock()
-		log.Printf("ModelBridge ready connected=%t", connected)
+		log.Printf("Kobashi ready connected=%t", connected)
 	}()
 	/*
 		defer func() {
@@ -401,7 +401,7 @@ func (a *App) Settings() Settings { a.mu.RLock(); defer a.mu.RUnlock(); return a
 func (a *App) Stop() error {
 	var result error
 	a.stopOnce.Do(func() {
-		log.Print("ModelBridge stopping")
+		log.Print("Kobashi stopping")
 		a.cancel()
 		a.local.close()
 		a.models.pause()
@@ -434,7 +434,7 @@ func (a *App) Stop() error {
 		a.actions.Unlock()
 		a.stopError = result
 		a.report(result)
-		log.Printf("ModelBridge stopped error=%q", diagnosticError(result))
+		log.Printf("Kobashi stopped error=%q", diagnosticError(result))
 		close(a.closed)
 	})
 	return a.stopError
@@ -751,7 +751,7 @@ func (a *App) control(w http.ResponseWriter, r *http.Request) {
 	a.actions.Lock()
 	defer a.actions.Unlock()
 	if a.ctx.Err() != nil {
-		respond(w, 503, object{"error": "ModelBridge is shutting down"})
+		respond(w, 503, object{"error": "Kobashi is shutting down"})
 		return
 	}
 	var result any = object{"ok": true}
