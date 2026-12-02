@@ -25,7 +25,6 @@ func main() {
 	testMacCase := flag.String("test-mac-case", "", "Run one isolated Cocoa harness from test/")
 	testArtwork := flag.Bool("test-mac-artwork", false, "Run offscreen Cocoa artwork checks without opening windows")
 	testAccounts := flag.Bool("test-mac-accounts", false, "Run isolated Cocoa account-switcher checks")
-	testContext := flag.Bool("test-mac-context", false, "Run isolated Cocoa local-context slider checks")
 	smoke := flag.Bool("smoke", false, "Run the interactive isolated Cocoa smoke check")
 	flag.Parse()
 	var err error
@@ -35,8 +34,6 @@ func main() {
 		err = checkMacHarness("macos-store-screenshots.swift")
 	} else if *testLocalization {
 		err = checkMacHarness("macos-localization.swift")
-	} else if *testContext {
-		err = checkMacHarness("macos-context.swift")
 	} else if *testAccounts {
 		err = checkMacHarness("macos-accounts.swift")
 	} else if *testArtwork {
@@ -284,38 +281,12 @@ func buildMac(workspace, output string, env []string, version string) error {
 			return err
 		}
 	}
-	// Build-time staging only: the installed app includes a small native engine.
-	runtimeCommand := exec.Command("go", "run", "./cmd/app-store-runtime", "--home", filepath.Join(workspace, "runtime-home"))
-	runtimeCommand.Dir = workspace
-	runtimeCommand.Env = env
-	runtimeCommand.Stderr = os.Stderr
-	runtimePath, err := runtimeCommand.Output()
-	if err != nil {
-		return fmt.Errorf("prepare native model runtime: %w", err)
-	}
-	if err := copyNativeRuntime(strings.TrimSpace(string(runtimePath)), filepath.Join(app, "Resources", "Runtime")); err != nil {
+	childEnv := envWith(env, "GOOS", "darwin")
+	childEnv = envWith(childEnv, "GOARCH", "arm64")
+	if err := run(workspace, childEnv, "go", "build", "-trimpath", "-ldflags", "-s -w -X main.Version="+version, "-o", filepath.Join(binaries, "kobashi-arm64"), "./cmd/kobashi"); err != nil {
 		return err
 	}
-	swiftBinaries := []string{}
-	for _, architecture := range []string{"arm64", "amd64"} {
-		childEnv := envWith(env, "GOOS", "darwin")
-		childEnv = envWith(childEnv, "GOARCH", architecture)
-		binary := "kobashi-arm64"
-		swiftArch := "arm64"
-		if architecture == "amd64" {
-			binary = "kobashi-x64"
-			swiftArch = "x86_64"
-		}
-		if err := run(workspace, childEnv, "go", "build", "-trimpath", "-ldflags", "-s -w -X main.Version="+version, "-o", filepath.Join(binaries, binary), "./cmd/kobashi"); err != nil {
-			return err
-		}
-		swift := filepath.Join(output, "cocoa-"+architecture)
-		if err := run(workspace, env, "xcrun", "--toolchain", "XcodeDefault", "swiftc", "-O", "-module-cache-path", filepath.Join(workspace, "swift-module-cache"), "-framework", "Cocoa", "-target", swiftArch+"-apple-macos13", "macos/main.swift", "-o", swift); err != nil {
-			return err
-		}
-		swiftBinaries = append(swiftBinaries, swift)
-	}
-	if err := run(workspace, env, "lipo", "-create", swiftBinaries[0], swiftBinaries[1], "-output", filepath.Join(app, "MacOS", "Kobashi")); err != nil {
+	if err := run(workspace, env, "xcrun", "--toolchain", "XcodeDefault", "swiftc", "-O", "-module-cache-path", filepath.Join(workspace, "swift-module-cache"), "-framework", "Cocoa", "-target", "arm64-apple-macos13", "macos/main.swift", "-o", filepath.Join(app, "MacOS", "Kobashi")); err != nil {
 		return err
 	}
 	if err := run(workspace, env, "xcrun", "--toolchain", "XcodeDefault", "swift", "-module-cache-path", filepath.Join(workspace, "swift-module-cache"), "macos/icon.swift", filepath.Join(workspace, "assets", "kobashi-icon.png"), filepath.Join(output, "AppIcon.iconset")); err != nil {
@@ -360,10 +331,9 @@ func releaseChecksums(path, name string) ([]string, error) {
 			return nil
 		}
 		if entry.Type()&os.ModeSymlink != 0 {
-			if _, err := nativeReleaseLink(path, file); err != nil {
-				return err
-			}
-		} else if !entry.Type().IsRegular() {
+			return fmt.Errorf("release contains a symlink: %s", file)
+		}
+		if !entry.Type().IsRegular() {
 			return fmt.Errorf("release contains a non-regular file: %s", file)
 		}
 		rel, err := filepath.Rel(path, file)
@@ -432,7 +402,7 @@ func publish(dir, built, name string) error {
 	defer os.RemoveAll(temp)
 	staged := filepath.Join(temp, name)
 	if info.IsDir() {
-		err = copyAppArtifact(built, staged)
+		err = copyTree(built, staged)
 	} else {
 		err = copyFile(built, staged)
 	}
@@ -487,89 +457,3 @@ func publish(dir, built, name string) error {
 	return nil
 }
 
-func copyNativeRuntime(source, target string) error {
-	if err := os.MkdirAll(target, 0700); err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(source)
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		from, to := filepath.Join(source, entry.Name()), filepath.Join(target, entry.Name())
-		if entry.Type()&os.ModeSymlink != 0 {
-			link, err := os.Readlink(from)
-			if err != nil {
-				return err
-			}
-			if filepath.Base(link) != link {
-				return errors.New("native runtime contains an external symlink")
-			}
-			if err = os.Symlink(link, to); err != nil {
-				return err
-			}
-		} else {
-			if entry.IsDir() {
-				return errors.New("unexpected directory in native runtime")
-			}
-			if err = copyFile(from, to); err != nil {
-				return err
-			}
-			if entry.Name() == "llama-server" || strings.HasSuffix(entry.Name(), ".dylib") {
-				if err = os.Chmod(to, 0700); err != nil {
-					return err
-				}
-			}
-		}
-	}
-	return nil
-}
-
-// Only native-runtime dylib aliases are permitted in a finished app. Source
-// snapshots continue to reject all symlinks through copyTree.
-func nativeReleaseLink(root, path string) (string, error) {
-	runtimeRoot := filepath.Join(root, "Contents", "Resources", "Runtime")
-	link, err := os.Readlink(path)
-	if err != nil {
-		return "", err
-	}
-	if filepath.Dir(path) != runtimeRoot || filepath.Base(link) != link || !strings.HasSuffix(link, ".dylib") {
-		return "", fmt.Errorf("release contains an external or unsupported link: %s", path)
-	}
-	target, err := filepath.EvalSymlinks(path)
-	realRoot, rootErr := filepath.EvalSymlinks(runtimeRoot)
-	if err != nil || rootErr != nil || !within(target, realRoot) {
-		return "", fmt.Errorf("runtime link leaves app bundle: %s", path)
-	}
-	info, err := os.Stat(target)
-	if err != nil || !info.Mode().IsRegular() {
-		return "", fmt.Errorf("runtime link is not a library file: %s", path)
-	}
-	return link, nil
-}
-func copyAppArtifact(source, target string) error {
-	return filepath.WalkDir(source, func(path string, entry os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(source, path)
-		if err != nil {
-			return err
-		}
-		to := filepath.Join(target, rel)
-		if entry.IsDir() {
-			return os.MkdirAll(to, 0700)
-		}
-		if entry.Type()&os.ModeSymlink != 0 {
-			link, err := nativeReleaseLink(source, path)
-			if err != nil {
-				return err
-			}
-			return os.Symlink(link, to)
-		}
-		if !entry.Type().IsRegular() {
-			return fmt.Errorf("unsupported artifact file: %s", path)
-		}
-		return copyFile(path, to)
-	})
-}

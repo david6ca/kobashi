@@ -95,10 +95,6 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 	if client == antigravityClient && !a.prepareAntigravityRequest(w, r, state) {
 		return
 	}
-	if state.LocalModel != "" {
-		a.local.proxy(w, r, state, false)
-		return
-	}
 	if client == codexClient && contains([]string{"/v1/responses", "/v1/responses/compact"}, r.URL.Path) && r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		log.Printf("request=%s client=Codex rejected reason=method_not_allowed websocket_upgrade=%t", requestLogID(r.Context()), strings.EqualFold(r.Header.Get("Upgrade"), "websocket"))
@@ -160,29 +156,38 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 		Model  string
 		Stream bool
 	}
-	if json.Unmarshal(body, &metadata) == nil {
-		log.Printf("request=%s model=%q stream=%t", requestLogID(r.Context()), metadata.Model, metadata.Stream)
-	}
 	token := ""
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	decoder.UseNumber()
-	if r.Method == "POST" && strings.Contains(r.URL.Path, "/responses") && decoder.Decode(&requestBody) == nil && requestBody != nil && decoder.Decode(new(any)) == io.EOF {
-		if client == codexClient {
-			if err := a.models.ensureSession(r.Context()); err != nil {
-				log.Printf("request=%s client=Codex capability_lookup_error=%q", requestLogID(r.Context()), diagnosticError(err))
+	if r.Method == "POST" && strings.Contains(r.URL.Path, "/responses") {
+		decoder := json.NewDecoder(bytes.NewReader(body))
+		decoder.UseNumber()
+		if decoder.Decode(&requestBody) == nil && requestBody != nil && decoder.Decode(new(any)) == io.EOF {
+			metadata.Model = str(requestBody["model"])
+			metadata.Stream = requestBody["stream"] == true
+			log.Printf("request=%s model=%q stream=%t", requestLogID(r.Context()), metadata.Model, metadata.Stream)
+			if client == codexClient {
+				if err := a.models.ensureSession(r.Context()); err != nil {
+					log.Printf("request=%s client=Codex capability_lookup_error=%q", requestLogID(r.Context()), diagnosticError(err))
+				}
+				rules, t := a.models.requestRules(metadata.Model)
+				token = t
+				if normalized, changed := applyConstraints(requestBody, rules); changed {
+					requestBody = normalized
+					body = jsonBytes(normalized)
+				}
 			}
-			rules, t := a.models.requestRules(str(requestBody["model"]))
-			token = t
-			if normalized, changed := applyConstraints(requestBody, rules); changed {
-				requestBody = normalized
-				body = jsonBytes(normalized)
+			if bytes.Contains(body, pngDataPrefixBytes) {
+				if changed := a.pngPayloads.optimize(requestBody); changed > 0 {
+					before := len(body)
+					body = jsonBytes(requestBody)
+					log.Printf("request=%s client=%s lossless_png images=%d request_bytes=%d upstream_request_bytes=%d saved_bytes=%d", requestLogID(r.Context()), name, changed, before, len(body), before-len(body))
+				}
 			}
+		} else {
+			requestBody = nil
 		}
-		if changed := a.pngPayloads.optimize(requestBody); changed > 0 {
-			before := len(body)
-			body = jsonBytes(requestBody)
-			log.Printf("request=%s client=%s lossless_png images=%d request_bytes=%d upstream_request_bytes=%d saved_bytes=%d", requestLogID(r.Context()), name, changed, before, len(body), before-len(body))
-		}
+	}
+	if requestBody == nil && json.Unmarshal(body, &metadata) == nil {
+		log.Printf("request=%s model=%q stream=%t", requestLogID(r.Context()), metadata.Model, metadata.Stream)
 	}
 	path := r.URL.RequestURI()
 	if !strings.HasPrefix(path, "/v1") {
@@ -419,10 +424,6 @@ func (a *App) claude(w http.ResponseWriter, r *http.Request) {
 	*/
 	if !state.active() || !state.Claude {
 		claudeError(w, 401, "Claude bridge not active")
-		return
-	}
-	if state.LocalModel != "" {
-		a.local.proxy(w, r, state, true)
 		return
 	}
 	if r.Method == "GET" && r.URL.Path == "/v1/models" {

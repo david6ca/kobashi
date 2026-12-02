@@ -120,3 +120,14 @@ func TestCopilotWithRetryInjectsInitiatorHeaders(t *testing.T) {
 		t.Fatalf("expected agent/conversation-subagent headers, got (%q, %q)", seenInitiator, seenInteraction)
 	}
 }
+
+func TestInspectCopilotRequestStreamAndCompact(t *testing.T) {
+	stream, initiator, interaction := inspectCopilotRequest("/v1/responses", []byte(`{"stream":true,"input":[{"role":"user","content":"hi"}]}`))
+	if !stream || initiator != "user" || interaction != "" {
+		t.Fatalf("got (%t, %q, %q), want (true, user, \"\")", stream, initiator, interaction)
+	}
+	stream, initiator, interaction = inspectCopilotRequest("/v1/responses/compact", nil)
+	if stream || initiator != "agent" || interaction != "" {
+		t.Fatalf("got (%t, %q, %q), want (false, agent, \"\")", stream, initiator, interaction)
+	}
+}

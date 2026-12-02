@@ -465,7 +465,7 @@ func (a *App) prepareWorkBuddyRequest(w http.ResponseWriter, r *http.Request, s 
 		return false
 	}
 	body["model"] = chosen["id"]
-	if s.LocalModel == "" && workBuddyClient.adapterFor(chosen) == chatViaResponses {
+	if workBuddyClient.adapterFor(chosen) == chatViaResponses {
 		a.workBuddyResponses(w, r, body, requested)
 		return false
 	}

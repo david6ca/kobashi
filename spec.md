@@ -5,13 +5,13 @@
 - 本文是 Kobashi 产品行为与用户体验的唯一 source of truth。
 - Kobashi 为 Claude Code、Codex、GitHub Copilot app、WorkBuddy 和 Google Antigravity 提供统一的推理来源管理。
 - 客户端名称显示为 `Codex`、`Claude Code`、`GitHub Copilot`、`WorkBuddy`、`Google Antigravity`。
-- 支持 macOS 13+ 的 Apple Silicon / Intel，以及 Windows 10/11 x64。
+- 支持 macOS 13+ (Apple Silicon)，以及 Windows 10/11 x64。
 - 两个平台提供一致的 source 管理、模型选择和客户端控制体验。
 
 ## Sources
 
-- macOS 账户菜单分别提供 `Add GitHub account` 和 `Add a local model`。GitHub 页仅提供设备授权码登录，不提供手动 Access token 登录入口；本地模型页只展示模型选择、准备进度及添加按钮。未连接时的入口也打开同一个菜单。
-- 可同时保存多个本地模型 accounts 和多个 GitHub Copilot accounts。
+- macOS 账户菜单提供 `Add GitHub account`。GitHub 页仅提供设备授权码登录，不提供手动 Access token 登录入口。未连接时的入口也打开同一个菜单。
+- 可同时保存多个 GitHub Copilot accounts。
 - 同一 GitHub account 不重复添加；再次登录更新该 source 的凭据。
 - 同一本地模型不重复添加；再次添加可继续未完成的安装或重新连接。
 - 同一时刻只有一个 active source，供所有已启用的客户端共享。
@@ -179,7 +179,7 @@
 - macOS / Windows 产品界面和 GTM 材料支持 13 个 locale：`en`、`zh-Hans`、`zh-Hant`、`ja`、`ko`、`de`、`fr`、`pt-BR`、`es`、`ar`、`hi`、`ru`、`vi`。
 - Settings 提供 `Language`；macOS 的 `Privacy Statement` 只放在系统 app 菜单中，Windows 放在 tray 菜单中。tray / menu bar 保留显示主窗口和退出入口。
 - macOS 主窗口上半部（含标题栏）为纯黑实体背景，显示账户和额度，不加橙色底色。下半部为与 Disk Watcher sidebar 相同的边到边原生玻璃区域，显示四个客户端开关，不添加内部底板。
-- macOS 内容不显示产品标题、logo 或版本，不给账户信息和开关列表绘制外框。使用带顶部留白的原生 unified title bar，Settings 位于右上角，与窗口控制按钮同排；原生窗口控制区域不随 RTL 镜像。正文左右边距为 28 pt，与原生窗口图标边线对齐；已连接主屏为 400×303 pt，Settings 为 400×220 pt、本地模型添加页为 400×212 pt、GitHub 添加页为 400×232 pt，其他登录流程保持 400×350 pt，切换页面保持窗口顶边位置。顶部账户区为 91 pt；客户端行高 44 pt，开关的可见间隔为 20 pt，玻璃区上下图标留白为 24 pt、开关留白为 28 pt；账户和客户端图标左边距为 28 pt。Settings 与 Back 均为无边框的 32×32 按钮，使用相同字号、字重与颜色的系统图标。
+- macOS 内容不显示产品标题、logo 或版本，不给账户信息和开关列表绘制外框。使用带顶部留白的原生 unified title bar，Settings 位于右上角，与窗口控制按钮同排；原生窗口控制区域不随 RTL 镜像。正文左右边距为 28 pt，与原生窗口图标边线对齐；已连接主屏为 400×347 pt，Settings 为 400×220 pt、GitHub 添加页为 400×232 pt，其他登录流程保持 400×350 pt，切换页面保持窗口顶边位置。顶部账户区为 91 pt；客户端行高 44 pt，开关的可见间隔为 20 pt，玻璃区上下图标留白为 24 pt、开关留白为 28 pt；账户和客户端图标左边距为 28 pt。Settings 与 Back 均为无边框的 32×32 按钮，使用相同字号、字重与颜色的系统图标。
 - Connected 的下拉箭头对齐正文右边线，文字与箭头可见间距约 6 pt；Connected 和箭头合为一个点击区域，整块点击均打开账户菜单，hover 背景包含箭头内边距。
 - macOS menu bar 图标同步 app icon 的空心双圆与细连接线，采用单色 system template，适配浅色、深色与高对比度显示。
 - macOS Settings、账户菜单和 Privacy 窗口使用原生玻璃材质；保留 Auto / Light / Dark，并遵循系统 Reduce Transparency 与 Increase Contrast 设置。 主屏自定义区域只使用一层 `.sidebar` / `.behindWindow` 的 `NSVisualEffectView`，窗口底色透明，不叠加 `NSGlassEffectView(.regular)`，不强制整窗 `.darkAqua`；黑色只绘制在账户区和标题栏。账户菜单直接使用 `NSPopover` 自带材质。
@@ -205,7 +205,7 @@
 
 - 用户于 2026-11-14 明确要求 Applications 中的 App 与 App Store 待发布构建为同一份。统一使用正式签名的 App Sandbox 构建；本机直接安装上传包中的同一 App，不另做个人普通版、不重新签名。替换文件不自动重启当前运行进程。
 - Bundle ID 为 `com.pomegram.kobashi`，保留产品名称 Kobashi 和 13 个 locale。
-- 原生 llama.cpp 引擎和所需动态库随 App 打包，不包含 Python、pip 或 oMLX；运行时只下载固定 revision 与 SHA-256 校验的 GGUF 模型数据。
+- 不打包本地推理引擎（llama.cpp / Python / pip / oMLX），仅保留 GitHub Copilot 来源。
 - App 数据保存于自身 container；客户端配置目录通过系统文件夹选择与 security-scoped bookmarks 授权，helper 自行取得同一权限。
 - App Store 版首次连接来源时客户端保持 Paused，用户启用对应客户端时授权其配置目录；普通版本的初始启用行为不变。
 - Start at login 使用 SMAppService，不写 LaunchAgents 或全局用户环境变量。

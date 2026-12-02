@@ -45,8 +45,6 @@ type session struct {
 	Antigravity bool      `json:"antigravityEnabled"`
 	Method      string    `json:"authMethod"`
 	Accounts    []account `json:"accounts,omitempty"`
-	LocalModel  string    `json:"localModel,omitempty"`
-	LocalModels []string  `json:"localModels,omitempty"`
 	// RemoteURL   string `json:"remoteURL,omitempty"`
 	// RemoteToken string `json:"remoteToken,omitempty"`
 }
@@ -57,7 +55,7 @@ type deviceLogin struct {
 }
 
 func (s session) active() bool {
-	return s.Token != "" || s.LocalModel != ""
+	return s.Token != ""
 	// || (s.RemoteURL != "" && s.RemoteToken != "")
 }
 
@@ -66,7 +64,6 @@ type App struct {
 	mu                            sync.RWMutex
 	actions, tokenMu, discoveryMu sync.Mutex
 	routes                        sync.RWMutex
-	local                         *localManager
 	state                         session
 	pendingLogin                  deviceLogin
 	ready                         bool
@@ -138,11 +135,6 @@ func New(options Options) (*App, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &App{options: options, ctx: ctx, cancel: cancel, client: options.Client, settings: Settings{CloseToTray: true}, appearance: "system", closed: make(chan struct{})}
 	a.models = newModelRegistry(a)
-	a.local = newLocalManager(a)
-	if err := a.local.loadContexts(); err != nil {
-		cancel()
-		return nil, err
-	}
 	/*
 		a.remoteClient = &http.Client{Transport: &http.Transport{
 			Proxy: nil, DialContext: (&net.Dialer{Timeout: 8 * time.Second, KeepAlive: 15 * time.Second}).DialContext,
@@ -307,20 +299,13 @@ func (a *App) initialize() {
 	if _, ok := fields["codexEnabled"]; !ok {
 		saved.Codex = fields["bridgeEnabled"] != false
 	}
-	if saved.Method != "token" && saved.Method != "local" { // && saved.Method != "remote"
+	if saved.Method != "token" { // && saved.Method != "remote"
 		saved.Method = "device"
 	}
 	a.mu.Lock()
 	a.state = saved
 	a.mu.Unlock()
-	if saved.LocalModel != "" {
-		if err = a.local.restore(saved.LocalModel); err != nil {
-			a.report(err)
-			return
-		}
-	} else {
-		a.models.setAccount(saved.Token)
-	}
+	a.models.setAccount(saved.Token)
 	if saved.Codex {
 		if err = a.injectCodex(); err != nil {
 			a.report(err)
@@ -404,7 +389,6 @@ func (a *App) Stop() error {
 	a.stopOnce.Do(func() {
 		log.Print("Kobashi stopping")
 		a.cancel()
-		a.local.close()
 		a.models.pause()
 		// a.actions.Lock()
 		// a.stopShared()
@@ -443,7 +427,6 @@ func (a *App) Stop() error {
 func (a *App) snapshot() session  { a.mu.RLock(); defer a.mu.RUnlock(); return a.state }
 func (a *App) saveSession() error { return writeJSON(a.path("session.json"), a.snapshot()) }
 func (a *App) disconnect() error {
-	a.local.cancelSetup()
 	return a.disconnectAccounts(savedAccounts(a.snapshot()))
 }
 func (a *App) disconnectAccounts(accounts []account) error {
@@ -486,8 +469,8 @@ func (a *App) disconnectAccounts(accounts []account) error {
 		}
 		a.stopShared()
 	*/
-	next := session{Method: state.Method, Accounts: accounts, LocalModels: state.LocalModels}
-	if len(accounts) > 0 || len(next.LocalModels) > 0 {
+	next := session{Method: state.Method, Accounts: accounts}
+	if len(accounts) > 0 {
 		err = writeJSON(a.path("session.json"), next)
 	} else {
 		err = removeOptional(a.path("session.json"))
@@ -505,7 +488,6 @@ func (a *App) disconnectAccounts(accounts []account) error {
 	a.accountGeneration++
 	a.mu.Unlock()
 	a.models.setAccount("")
-	a.local.stopRuntime()
 	if appStoreBuild {
 		return nil
 	}
@@ -646,15 +628,8 @@ func (a *App) connectToken(ctx context.Context, token, method string, saveWhileB
 		return nil, errors.New("A request is running. Try again when it finishes")
 	}
 	defer a.routes.Unlock()
-	a.local.cancelSetup()
 	previous := a.snapshot()
-	if previous.LocalModel != "" && previous.Copilot {
-		if err = a.restoreCopilot(); err != nil {
-			return nil, err
-		}
-	}
 	next := previous
-	next.LocalModel = ""
 	next.Token, next.Username, next.Method = token, str(who["login"]), method
 	if !previous.active() && !appStoreBuild {
 		next.Codex, next.Claude = true, true
@@ -664,17 +639,13 @@ func (a *App) connectToken(ctx context.Context, token, method string, saveWhileB
 		return nil, err
 	}
 	a.setGitHubSession(next, value)
-	if !previous.active() || previous.LocalModel != "" {
+	if !previous.active() {
 		if err = a.injectCodexIfEnabled(next.Codex); err != nil {
 			return nil, err
 		}
 		if err = a.injectClaudeIfEnabled(next.Claude); err != nil {
 			return nil, err
 		}
-	}
-	if previous.LocalModel != "" {
-		a.local.stopRuntime()
-		a.copilotRouting = copilotRouting{}
 	}
 	return object{"ok": true, "username": who["login"]}, nil
 }
@@ -698,8 +669,6 @@ func (a *App) control(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "GET" {
 		switch r.URL.Path {
-		case "/api/local/models":
-			respond(w, 200, a.local.catalog())
 		case "/api/settings":
 			a.mu.RLock()
 			settings, errText := a.settings, a.settingsError
@@ -713,11 +682,9 @@ func (a *App) control(w http.ResponseWriter, r *http.Request) {
 				"antigravityEnabled": s.Antigravity, "antigravityURL": a.AntigravityURL(),
 				"version": a.options.Version, "error": a.lastError, "lastEffort": a.lastEffort, "usage": a.usage, "appearance": a.appearance, "language": a.language}
 			status["accounts"] = publicAccounts(s)
-			status["localModel"] = s.LocalModel
 			// status["remoteURL"] = s.RemoteURL
 			// status["server"] = object{"enabled": a.shared.Enabled, "running": a.sharedServer != nil, "listen": a.shared.Listen}
 			a.mu.RUnlock()
-			status["local"] = a.local.status()
 			status["codexModels"] = a.models.status()
 			respond(w, 200, status)
 		/*
@@ -744,11 +711,6 @@ func (a *App) control(w http.ResponseWriter, r *http.Request) {
 		go a.Stop()
 		return
 	}
-	if r.URL.Path == "/api/local/cancel" {
-		a.local.cancelSetup()
-		respond(w, 200, object{"ok": true})
-		return
-	}
 	a.actions.Lock()
 	defer a.actions.Unlock()
 	if a.ctx.Err() != nil {
@@ -758,30 +720,6 @@ func (a *App) control(w http.ResponseWriter, r *http.Request) {
 	var result any = object{"ok": true}
 	var err error
 	switch r.URL.Path {
-	case "/api/local/context":
-		var body object
-		body, err = readObject(r.Body, 4096)
-		if err == nil {
-			raw, ok := body["contextWindow"].(json.Number)
-			var value int64
-			if ok {
-				value, err = raw.Int64()
-			}
-			if !ok || err != nil || value < 8192 || value > 262144 {
-				err = errors.New("Context window must be a supported whole number of tokens")
-			} else {
-				result, err = a.local.setContext(str(body["model"]), int(value))
-			}
-		}
-	case "/api/local/add":
-		var body object
-		body, err = readObject(r.Body, 4096)
-		if err == nil {
-			err = a.local.add(str(body["model"]))
-			result = object{"ok": err == nil}
-		}
-	case "/api/local/cancel":
-		a.local.cancelSetup()
 	case "/api/accounts/switch", "/api/accounts/delete":
 		var body object
 		body, err = readObject(r.Body, 4096)

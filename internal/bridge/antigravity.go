@@ -822,7 +822,7 @@ func (a *App) prepareAntigravityRequest(w http.ResponseWriter, r *http.Request, 
 		stripAntigravityThinkingBudget(body)
 	}
 	normalizeAntigravityToolSchemas(body)
-	if s.LocalModel == "" && !contains(stringsOf(chosen["supported_endpoints"]), "/chat/completions") {
+	if !contains(stringsOf(chosen["supported_endpoints"]), "/chat/completions") {
 		a.workBuddyResponses(w, r, body, requested)
 		return false
 	}

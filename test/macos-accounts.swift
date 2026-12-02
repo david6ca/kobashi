@@ -31,14 +31,6 @@ class AccountCheckDelegate: AppDelegate {
         case "/api/status": result = fixture
         case "/api/settings": result = ["closeToTray": true]
         case "/api/start": result = ["user_code": "ABCD-EFGH", "device_code": "mock-device", "verification_uri": "https://github.com/login/device"]
-        case "/api/local/models": result = ["supported": true, "recommended": "qwen3-8b", "models": [
-            ["id": "qwen3-4b", "name": "Qwen3 4B", "bytes": 2500000000, "available": true],
-            ["id": "qwen3-8b", "name": "Qwen3 8B", "bytes": 5000000000, "recommended": true, "available": true],
-            ["id": "qwen3-coder-30b", "name": "Qwen3-Coder 30B", "bytes": 18000000000,
-             "available": true, "warning": "Free memory before starting this model"]
-        ]]
-        case "/api/local/add": fixture["local"] = ["model": body?["model"] ?? "", "stage": "Downloading", "downloaded": 500000000, "total": 2500000000]
-        case "/api/local/cancel": fixture["local"] = ["stage": "Paused"]
         case "/api/accounts/switch":
             let username = body?["username"] as? String ?? ""
             fixture["username"] = username
@@ -126,7 +118,6 @@ class AccountCheckDelegate: AppDelegate {
                   "Pending bridge work permits browsing but keeps account mutations disabled")
             self.accountAction("/api/accounts/delete", "first")
             self.addGitHubAccount()
-            self.addLocalAccount()
             check(self.requests.isEmpty && !self.addingAccount && self.accountPopover?.isShown == true,
                   "Busy account actions cannot switch, delete, or leave the current operation")
             self.busy = false
@@ -134,10 +125,9 @@ class AccountCheckDelegate: AppDelegate {
             self.render()
             check(rows[0].choose.isEnabled && rows[0].remove.isEnabled && add.isEnabled,
                   "The open account list becomes actionable as soon as bridge work finishes")
-            let addLocal = content.subviews.compactMap { $0 as? NativeButton }.last!
-            check(add.title == "Add GitHub account" && addLocal.title == "Add a local model" &&
-                  divider.frame.maxY < add.frame.minY && add.frame.maxY < addLocal.frame.minY,
-                  "GitHub and local model setup have distinct menu entries")
+            let buttons = content.subviews.compactMap { $0 as? NativeButton }
+            check(buttons.count == 1 && add.title == "Add GitHub account" && divider.frame.maxY < add.frame.minY,
+                  "The account menu offers only Add GitHub account below the divider")
             content.window?.makeFirstResponder(add)
             check(!rows[1].highlighted, "The remove glyph is hidden on an idle row")
             rows[1].mouseEntered(with: NSEvent())
@@ -171,90 +161,25 @@ class AccountCheckDelegate: AppDelegate {
                     content.subviews.compactMap { $0 as? NSButton }.last!.performClick(nil)
                     self.refresh()
                     self.later {
-                        check(self.addingAccount && self.currentView == "add-account" &&
+                        check(self.addingAccount && self.currentView == "device" &&
                               self.status["connected"] as? Bool == true && self.controls["cancelAccount"]?.isHidden == false,
-                              "Add account keeps the live connection and survives status polling")
-                        let picker = self.controls["localModel"] as! NSPopUpButton
-                        check(self.selectedLocalModel == "qwen3-8b" && picker.selectedItem?.title == "Qwen3 8B · Recommended" &&
-                              !picker.itemArray[0].title.contains("Recommended"),
-                              "Add account selects the recommended local model automatically")
-                        check(picker.itemArray.count == 3 && picker.itemArray[2].isEnabled && self.controls["token"] == nil,
-                              "A compatible coding model stays selectable under temporary memory pressure")
-                        picker.selectItem(at: 2)
-                        self.selectLocalModel(picker)
-                        check((self.controls["addLocal"] as! NSButton).isEnabled &&
-                              (self.controls["localProgressText"] as! NSTextField).stringValue.contains("Free memory") &&
-                              picker.itemArray[2].toolTip?.contains("Free memory") == true,
-                              "Selecting the coding model shows the startup-memory warning without blocking download")
-                        picker.selectItem(at: 1)
-                        self.selectLocalModel(picker)
-                        self.addLocalModel()
-                        self.later {
-                            check(self.requests.last!.0 == "/api/local/add" && self.requests.last!.1["model"] as? String == "qwen3-8b",
-                                  "Adding a model starts setup with only its identifier")
-                            check(self.localSetupPending && self.currentView == "add-account" && self.status["connected"] as? Bool == true,
-                                  "Local download preserves the current connection")
-                            check(!(self.controls["addLocal"] as! NSButton).isEnabled && self.controls["localProgress"]?.isHidden == false,
-                                  "Setup displays progress and prevents duplicate installation")
-                            let progress = self.controls["localProgress"] as! NSProgressIndicator
-                            self.status["local"] = ["stage": "Installing", "detail": "Checking installer",
-                                                    "completedSteps": 0, "totalSteps": 6]
-                            self.render()
-                            check(progress.doubleValue == 0 &&
-                                  (self.controls["localProgressText"] as! NSTextField).stringValue == "1/6  Checking installer",
-                                  "Installation starts at stage one without claiming completed work")
-                            self.status["local"] = ["stage": "Installing", "detail": "Downloading model engine", "completedSteps": 3,
-                                                    "totalSteps": 6, "downloaded": 50, "total": 100]
-                            self.render()
-                            check(!progress.isIndeterminate && abs(progress.doubleValue - 3.5 / 6) < 0.001 &&
-                                  (self.controls["localProgressText"] as! NSTextField).stringValue.hasPrefix("4/6  Downloading model engine"),
-                                  "Installing combines completed steps with measured download bytes")
-                            check(progress.accessibilityLabel() == "Local setup progress" &&
-                                  progress.accessibilityHelp()?.hasPrefix("4/6  Downloading model engine") == true,
-                                  "The native progress indicator exposes its name and measured status")
-                            self.status["local"] = ["stage": "Installing", "detail": "Installing model tools",
-                                                    "completedSteps": 4, "totalSteps": 6, "packages": 2]
-                            self.render()
-                            check(!progress.isIndeterminate && abs(progress.doubleValue - 4.0 / 6) < 0.001 &&
-                                  (self.controls["localProgressText"] as! NSTextField).stringValue == "5/6  Installing model tools · 2 downloaded",
-                                  "Package installation reports actual completed steps and downloads without estimated timing")
-                            let progressText = self.controls["localProgressText"] as! NSTextField
-                            let textSize = (progressText.stringValue as NSString).size(withAttributes: [.font: progressText.font!])
-                            check(textSize.width <= progressText.bounds.width,
-                                  "The action and package count fit without truncating the progress label")
-                            self.status["local"] = ["stage": "Installing", "detail": "Model tools ready",
-                                                    "completedSteps": 6, "totalSteps": 6]
-                            self.render()
-                            check(progress.doubleValue == 1 &&
-                                  (self.controls["localProgressText"] as! NSTextField).stringValue == "6/6  Model tools ready",
-                                  "Completed installation never displays a nonexistent seventh stage")
-                            self.status["local"] = ["stage": "Downloading", "downloaded": 50, "total": 100]
-                            self.render()
-                            check(progress.doubleValue == 0.5 && progressText.stringValue.hasPrefix("Downloading model ·"),
-                                  "Model download names its action without retaining installation stage numbers")
-                            self.cancelAddAccount()
-                            self.later { self.checkCancelAndContinue() }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    func checkCancelAndContinue() {
-                        check(requests.last!.0 == "/api/local/cancel" && !localSetupPending, "Cancel stops the pending setup")
-                        self.addGitHubAccount()
+                              "Add GitHub account keeps the live connection and survives status polling")
                         self.cancelAddAccount()
                         check(self.currentView == "connected" && !self.addingAccount &&
                               self.deviceCode.isEmpty && self.controls["token"] == nil &&
                               self.window.firstResponder === self.controls["accounts"],
                               "Cancel clears device authorization and returns focus to its account menu")
                         self.checkLongList()
+                    }
+                }
+            }
+        }
     }
     func checkLongList() {
         status["accounts"] = (0..<12).map { ["username": "account-\($0)", "selected": $0 == 0] as [String: Any] }
         showAccounts()
         later {
-            check(self.accountPopover!.contentSize.height == 301 && self.rows().count == 12,
+            check(self.accountPopover!.contentSize.height == 265 && self.rows().count == 12,
                   "Long account lists scroll without resizing the app or losing accounts")
             let rows = self.rows()
             rows[10].moveFocus(1)
@@ -283,12 +208,12 @@ class AccountCheckDelegate: AppDelegate {
                         self.addAccount()
                         self.later {
                             let buttons = self.accountPopover!.contentViewController!.view.subviews.compactMap { $0 as? NativeButton }
-                            check(buttons.map(\.title) == ["Add GitHub account", "Add a local model"] && self.requests.count == count,
-                                  "The signed-out entry opens the same two choices without starting auth")
+                            check(buttons.map(\.title) == ["Add GitHub account"] && self.requests.count == count,
+                                  "The signed-out entry opens the account menu without starting auth")
                             buttons[0].performClick(nil)
                             check(self.currentView == "device" && self.requests.count == count + 1 &&
-                                  self.controls["localModel"]!.isHidden && self.controls["token"] == nil,
-                                  "The GitHub choice has a separate page and does not discover local models")
+                                  self.controls["localModel"] == nil && self.controls["token"] == nil,
+                                  "The GitHub choice opens device authorization without token entry")
                             self.cancelAddAccount()
                             check(self.currentView == "idle" && self.window.firstResponder === self.controls["connect"],
                                   "Cancelling GitHub setup restores the signed-out entry")

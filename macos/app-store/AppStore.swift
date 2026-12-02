@@ -90,23 +90,11 @@ func runAppStoreSelfTest() throws {
     try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: home) }
     let resources = Bundle.main.resourceURL!
-    let engine = Process()
-    engine.executableURL = resources.appendingPathComponent("Runtime/llama-server")
-    engine.arguments = ["--version"]
     var environment = ProcessInfo.processInfo.environment
     environment["HOME"] = home.path
-    engine.environment = environment
-    try engine.run()
-    engine.waitUntilExit()
-    guard engine.terminationStatus == 0 else { throw NSError(domain: "StoreCheck", code: Int(engine.terminationStatus)) }
-    print("Bundled native llama.cpp starts without Python")
 
     let process = Process()
-    #if arch(arm64)
     process.executableURL = resources.appendingPathComponent("bin/kobashi-arm64")
-    #else
-    process.executableURL = resources.appendingPathComponent("bin/kobashi-x64")
-    #endif
     let token = UUID().uuidString
     environment["KOBASHI_APP_PATH"] = Bundle.main.bundleURL.path
     environment["KOBASHI_CONTROL_TOKEN"] = token

@@ -43,7 +43,7 @@ The app title, logo, and product version are absent from macOS content.
 Settings is a borderless 32-point gear in a native unified toolbar with top
 padding, on the same row as the native window controls. Body content uses
 28-point side margins aligned with the native chrome's visible icon edges.
-The connected main screen uses 400×347 content; Settings use 400×220 and local model setup uses 400×212; GitHub device setup uses 400×232.
+The connected main screen uses 400×347 content; Settings use 400×220; GitHub device setup uses 400×232.
 The compact account area ends at 91 points. Client rows are 44 points tall,
 with 20-point visible switch gaps. Glass top and bottom padding is 24 points
 for icon tiles and 28 points for switches; client icons and the account icon
@@ -169,11 +169,11 @@ bottom margins; navigation glyphs align at x=24. Body labels, pickers and
 main-screen client names/status use 12-point type. Client status is directly
 below its name with a compact gap; use color rather than larger/bolder text.
 
-The account menu has separate Add GitHub account and Add a local model entries.
+The account menu has Add GitHub account.
 GitHub setup only offers device authorization, without manual token input or
 sign-in entry points. Code generation must not launch a browser. Ignore late
-responses after the user cancels this flow. Keep saved accounts intact. Local setup only loads model choices and never starts GitHub auth.
-The signed-out connect control opens the same menu. Both flows preserve the
+responses after the user cancels this flow. Keep saved accounts intact.
+The signed-out connect control opens the same menu. It preserves the
 active account until setup succeeds, and cancel returns to the saved source.
 
 GitHub setup uses 400×232 content: the y=8 navigation header and a device-code

@@ -62,12 +62,9 @@ let UI_PORT = 18922
 let windowSize = NSSize(width: 400, height: 350)
 let homeWindowSize = NSSize(width: 400, height: 347)
 let settingsWindowSize = NSSize(width: 400, height: 220)
-let addAccountWindowSize = NSSize(width: 400, height: 212)
 let githubDeviceWindowSize = NSSize(width: 400, height: 232)
 let footerY: CGFloat = 356
 let mainGlassY: CGFloat = 91
-let localContextSliderFrame = NSRect(x: 28, y: 64, width: 344, height: 24)
-let localContextBottomMargin: CGFloat = 20
 let homeMargin: CGFloat = 28
 let windowControlTop: CGFloat = 20
 let settingsGlyphTop: CGFloat = 20
@@ -286,14 +283,10 @@ final class FlippedView: GlassBackdropView {
         switch owner.currentView {
         case "connected":
             NSColor.black.setFill()
-            NSRect(x: 0, y: 0, width: bounds.width, height: owner.homeGlassY).fill()
+            NSRect(x: 0, y: 0, width: bounds.width, height: mainGlassY).fill()
             let top = NativeColors.onBlack
-            // if owner.status["authMethod"] as? String != "remote" {
-            if owner.status["authMethod"] as? String == "local" {
-                owner.drawArtwork("local", in: directionalRect(NSRect(x: 28, y: 8, width: 16, height: 16), width: bounds.width), tint: NativeColors.appStoreWhite(NativeColors.brandPink))
-            } else { owner.drawArtwork("github", in: directionalRect(NSRect(x: 28, y: 8, width: 16, height: 16), width: bounds.width), tint: NativeColors.appStoreWhite(NativeColors.brandPink)) }
-            // }
-            if !owner.hasHeaderNotice, owner.status["authMethod"] as? String != "local", let (used, total) = owner.usageValues {
+            owner.drawArtwork("github", in: directionalRect(NSRect(x: 28, y: 8, width: 16, height: 16), width: bounds.width), tint: NativeColors.appStoreWhite(NativeColors.brandPink))
+            if !owner.hasHeaderNotice, let (used, total) = owner.usageValues {
                 rounded(directionalRect(NSRect(x: 28, y: 66, width: 344, height: 5), width: bounds.width), radius: 3, fill: top.track, border: top.track)
                 if used > 0 {
                     let track = NSBezierPath(roundedRect: directionalRect(NSRect(x: 28, y: 66, width: max(3, min(1, used / total) * 344), height: 5), width: bounds.width),
@@ -339,11 +332,6 @@ final class AppearanceSelector: NSPopUpButton {
     }
 }
 
-final class ContextSlider: NSSlider {
-    override var acceptsFirstResponder: Bool { isEnabled }
-    override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
-}
-
 class NativeButton: NSButton {
     weak var owner: AppDelegate?
     var key = ""
@@ -353,7 +341,6 @@ class NativeButton: NSButton {
     var bridgeStatusText: String {
         L(owner?.pendingBridge == key ? "Working..." : state == .on ? "Active" : "Paused")
     }
-    var isPrimaryAction: Bool { key == "addLocal" }
     var bridgeStatusFont: NSFont {
         .systemFont(ofSize: 12)
     }
@@ -380,7 +367,7 @@ class NativeButton: NSButton {
         return result
     }
     override func keyDown(with event: NSEvent) {
-        if ["accountChoice", "accountRemove", "accountAddGitHub", "accountAddLocal"].contains(key), event.keyCode == 36 {
+        if ["accountChoice", "accountRemove", "accountAddGitHub"].contains(key), event.keyCode == 36 {
             performClick(nil)
             return
         }
@@ -440,12 +427,7 @@ class NativeButton: NSButton {
                         c.connected.setStroke()
                         tick.stroke()
                     }
-                    let local = row.username.hasPrefix("local:")
-                    if local {
-                        row.owner?.drawArtwork("local", in: directionalRect(NSRect(x: 30, y: 10, width: 16, height: 16), width: bounds.width), tint: fg)
-                    }
-                    let textX: CGFloat = local ? 54 : 30
-                    nativeText(title, in: directionalRect(NSRect(x: textX, y: 9, width: bounds.width - textX - 4, height: 22), width: bounds.width),
+                    nativeText(title, in: directionalRect(NSRect(x: 30, y: 9, width: bounds.width - 34, height: 22), width: bounds.width),
                                font: .systemFont(ofSize: 13), color: fg)
                 } else if row.highlighted || focused {
                     let cross = NSBezierPath()
@@ -511,7 +493,7 @@ class NativeButton: NSButton {
                        font: .systemFont(ofSize: key == "project" ? 10 : 12),
                        color: key == "project" ? c.muted : c.accent,
                        alignment: key == "project" ? .right : key == "browser" ? .left : .center)
-        case "cancelAccount" where ["add-account", "device"].contains(owner?.currentView ?? ""):
+        case "cancelAccount" where owner?.currentView == "device":
             drawNavigation(L10n.isRTL ? "chevron.right" : "chevron.left", color: fg)
         case "settingsBack":
             drawNavigation(L10n.isRTL ? "chevron.right" : "chevron.left", color: c.muted)
@@ -519,15 +501,13 @@ class NativeButton: NSButton {
             drawNavigation("gearshape", color: c.muted)
         default:
             let connection = ["connect", "disconnect"].contains(key)
-            let primary = isPrimaryAction
             let statusColor = key == "disconnect" ? c.connected : c.disconnected
             let textColor = connection ? statusColor : fg
-            let fill = primary ? c.on : key == "disconnect" ? c.panel :
+            let fill = key == "disconnect" ? c.panel :
                 connection ? c.button : hover || isHighlighted ? c.hover : c.button
             let circular = key == "settings" || key == "cancelAccount"
             rounded(bounds, radius: circular ? bounds.height / 2 : min(10, bounds.height / 3), fill: fill,
-                    border: primary ? (hover || isHighlighted ? c.accent : c.on) :
-                        hover || isHighlighted ? (connection ? statusColor : c.accent) : c.border)
+                    border: hover || isHighlighted ? (connection ? statusColor : c.accent) : c.border)
             if circular {
                 let image = NSImage(systemSymbolName: key == "settings" ? "gearshape" : "xmark", accessibilityDescription: nil)
                 image?.isTemplate = true
@@ -541,14 +521,14 @@ class NativeButton: NSButton {
             } else {
                 nativeText(title, in: directionalRect(NSRect(x: 2, y: bounds.height / 2 - 8, width: bounds.width - 4, height: 22), width: bounds.width),
                            font: key == "disconnect" || key == "copy" ? .systemFont(ofSize: 12) : font,
-                           color: primary && isEnabled ? .white : textColor, alignment: .center)
+                           color: textColor, alignment: .center)
             }
         }
         if window?.firstResponder === self && showsKeyboardFocus {
             let rect = ["startup", "tray"].contains(key) ? directionalRect(NSRect(x: bounds.width - 32, y: 2, width: 28, height: 28), width: bounds.width) :
                 ["claude", "codex", "copilot", "workbuddy", "antigravity"].contains(key) ? directionalRect(NSRect(x: bounds.width - 59, y: 6, width: 52, height: 32), width: bounds.width) :
                 bounds.insetBy(dx: 2, dy: 2)
-            let radius = key == "settings" || (key == "cancelAccount" && !["add-account", "device"].contains(owner?.currentView ?? "")) ? rect.height / 2 : 6
+            let radius = key == "settings" || (key == "cancelAccount" && owner?.currentView != "device") ? rect.height / 2 : 6
             let ring = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
             ring.lineWidth = 1
             c.accent.setStroke()
@@ -662,14 +642,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
     var expires = Date.distantFuture
     var busy = false
     var addingAccount = false
-    var localModels: [[String: Any]] = []
-    var selectedLocalModel = ""
-    var localSetupPending = false
-    var contextModels: [[String: Any]] = []
-    var contextLoading = false
-    var contextError = ""
-    var contextRevision = 0
-    var contextRestartModels: Set<String> = []
     var accountPopover: NSPopover?
     weak var accountMenuAnchor: NSView?
     var pendingBridge: String?
@@ -703,8 +675,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         guard createWindow() else { NSApp.terminate(nil); return }
         startServer()
         desktopTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            self?.refresh()
-            self?.pollDevice()
+            guard let self else { return }
+            if self.window.isVisible || !self.bridgeReady || self.addingAccount {
+                self.refresh()
+            }
+            self.pollDevice()
         }
         refresh()
     }
@@ -887,9 +862,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
             controls[key]?.setAccessibilityLabel(L(source))
             controls[key]?.toolTip = L(source)
         }
-        for (key, source) in [("localModel", "Local model"), ("localProgress", "Local setup progress"),
-                              ("contextSlider", "Context window"), ("appearance", "Appearance"),
-                              ("language", "Language")] {
+        for (key, source) in [("appearance", "Appearance"), ("language", "Language")] {
             controls[key]?.setAccessibilityLabel(L(source))
         }
         if let selector = controls["appearance"] as? NSPopUpButton {
@@ -971,7 +944,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
     }
 
     @discardableResult func createWindow(show: Bool = true) -> Bool {
-        artwork["local"] = NSImage(systemSymbolName: "cpu", accessibilityDescription: nil)
         for name in ["github", "claude", "codex", "workbuddy", "antigravity"] {
             guard let url = Bundle.main.url(forResource: name, withExtension: "png"),
                   let image = NSImage(contentsOf: url) else {
@@ -1012,22 +984,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
             starting.setAccessibilityLabel("Starting...")
         }
         button("Not Connected", key: "connect", group: "sign-in", y: 244, action: #selector(addAccount), x: 95, width: 210, height: 42)
-        label("Add a local model", key: "addAccountTitle", group: "add-account", y: 8, height: 22, x: 48, width: 328, size: 13)
-        let modelPicker = AppearanceSelector(frame: .zero, pullsDown: false)
-        modelPicker.font = .systemFont(ofSize: 12)
-        modelPicker.target = self
-        modelPicker.action = #selector(selectLocalModel(_:))
-        modelPicker.setAccessibilityLabel("Local model")
-        add(modelPicker, key: "localModel", group: "add-account", y: 48, height: 32, x: 24, width: 352)
-        label("", key: "localProgressText", group: "add-account", y: 96, height: 32, x: 24, width: 352, size: 12)
-        let progress = NSProgressIndicator()
-        progress.style = .bar
-        progress.isIndeterminate = false
-        progress.minValue = 0
-        progress.maxValue = 1
-        progress.setAccessibilityLabel("Local setup progress")
-        add(progress, key: "localProgress", group: "add-account", y: 136, height: 4, x: 24, width: 352)
-        button("Add", key: "addLocal", group: "add-account", y: 156, action: #selector(addLocalModel), x: 24, width: 352, height: 32)
         label("Add GitHub account", key: "githubDeviceTitle", group: "device", y: 8, height: 22, x: 48, width: 328, size: 13)
         label("Enter this code at GitHub", key: "deviceLabel", group: "device", y: 64, height: 18, x: 40, width: 320, size: 12)
         (controls["deviceLabel"] as? NSTextField)?.alignment = .center
@@ -1045,11 +1001,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         label("AI credits this cycle", key: "usageLabel", group: "connected", y: 42, height: 16, x: 28, width: 182, size: 11)
         label("", key: "usageValue", group: "connected", y: 42, height: 16, x: 210, width: 162, size: 11)
         (controls["usageValue"] as? NSTextField)?.alignment = .right
-        let contextSlider = ContextSlider(value: 0, minValue: 0, maxValue: 1, target: self, action: #selector(saveLocalContext(_:)))
-        contextSlider.isContinuous = false
-        contextSlider.allowsTickMarkValuesOnly = true
-        contextSlider.setAccessibilityLabel("Context window")
-        add(contextSlider, key: "contextSlider", group: "connected", y: localContextSliderFrame.minY, height: localContextSliderFrame.height, x: localContextSliderFrame.minX, width: localContextSliderFrame.width)
         checkbox("Codex", key: "codex", group: "connected", y: 109, height: 44, action: #selector(toggleCodex), x: 18, width: 364)
         checkbox("Claude Code", key: "claude", group: "connected", y: 153, height: 44, action: #selector(toggleClaude), x: 18, width: 364)
         checkbox("GitHub Copilot", key: "copilot", group: "connected", y: 197, height: 44, action: #selector(toggleCopilot), x: 18, width: 364)
@@ -1124,13 +1075,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
     func startServer() {
         startupDeadline = Date().addingTimeInterval(10)
         guard let resources = Bundle.main.resourceURL else { showError("The app bundle has no resources."); return }
-        #if arch(arm64)
-        let binary = "kobashi-arm64"
-        #else
-        let binary = "kobashi-x64"
-        #endif
         let process = Process()
-        process.executableURL = resources.appendingPathComponent("bin/\(binary)")
+        process.executableURL = resources.appendingPathComponent("bin/kobashi-arm64")
         process.arguments = ["--no-open"]
         var environment = ProcessInfo.processInfo.environment
         #if APP_STORE
@@ -1223,17 +1169,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
                 } else if self.currentView == "starting" {
                     self.currentView = value["connected"] as? Bool == true ? "connected" : "idle"
                 }
-                let local = value["local"] as? [String: Any] ?? [:]
-                if self.localSetupPending, local["stage"] as? String == "Ready" {
-                    self.localSetupPending = false
-                    self.addingAccount = false
-                    if self.currentView != "settings" { self.currentView = "connected" }
-                    self.notice = ""
-                }
                 if self.bridgeReady, !self.addingAccount, self.currentView != "settings", value["connected"] as? Bool == true { self.currentView = "connected" }
                 // !["settings", "client", "server"].contains(self.currentView)
                 if self.bridgeReady, self.currentView == "connected", value["connected"] as? Bool != true { self.currentView = "idle" }
-                if self.bridgeReady, self.status["authMethod"] as? String == "local" { self.loadLocalContext() }
             }
             let statusError = error
             self.request("/api/settings") { [weak self] value, error in
@@ -1264,7 +1202,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         if let field = controls.values.first(where: {
             ($0 as? NSTextField)?.currentEditor() === window.firstResponder
         }) { actionFocus = field }
-        notice = pendingBridge == nil && !["/api/language", "/api/settings", "/api/appearance", "/api/local/context", "/api/poll"].contains(path) ? "Working..." : ""
+        notice = pendingBridge == nil && !["/api/language", "/api/settings", "/api/appearance", "/api/poll"].contains(path) ? "Working..." : ""
         render()
         request(path, body: body) { [weak self] value, error in
             guard let self else { return }
@@ -1273,30 +1211,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
             self.notice = error ?? ""
             if let value, error == nil {
                 switch path {
-                case "/api/local/context":
-                    if let id = value["model"] as? String,
-                       id == body["model"] as? String,
-                       let confirmed = value["contextWindow"] as? Int,
-                       confirmed == body["contextWindow"] as? Int,
-                       value["activeContextWindow"] as? Int == confirmed,
-                       value["contextPending"] as? Bool == false,
-                       let index = self.contextModels.firstIndex(where: { $0["id"] as? String == id }) {
-                        for key in ["contextWindow", "activeContextWindow", "contextPending"] {
-                            self.contextModels[index][key] = value[key]
-                        }
-                        self.contextRestartModels.insert(id)
-                    } else { self.notice = "The bridge did not confirm the context setting." }
                 case "/api/poll", "/api/accounts/switch":
-                    if value["preparing"] as? Bool == true {
-                        self.addingAccount = true
-                        self.localSetupPending = true
-                        self.currentView = "add-account"
-                        self.loadLocalModels()
-                    } else if value["ok"] as? Bool == true {
+                    if value["ok"] as? Bool == true {
                         self.deviceRevision += 1
                         self.deviceLoading = false
                         self.addingAccount = false
-                        self.localSetupPending = false
                         self.deviceCode = ""
                         self.currentView = "connected"
                         self.actionFocus = self.controls["accounts"]
@@ -1314,14 +1233,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
                                        "no_copilot": "This account has no GitHub Copilot access.",
                                        "network": "Could not connect to GitHub."][value["reason"] as? String ?? ""] ?? "Sign-in failed."
                     }
-                case "/api/local/add":
-                    self.localSetupPending = true
-                    self.refresh()
-                case "/api/local/cancel":
-                    self.localSetupPending = false
-                    self.addingAccount = false
-                    self.currentView = self.status["connected"] as? Bool == true ? "connected" : "idle"
-                    self.refresh()
                 case "/api/language":
                     self.status["language"] = value["language"]
                 case "/api/settings":
@@ -1422,12 +1333,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
 
     var hasHeaderNotice: Bool {
         currentView == "connected" && (!notice.isEmpty || !refreshError.isEmpty ||
-            !(status["error"] as? String ?? "").isEmpty ||
-            (status["authMethod"] as? String == "local" && !contextError.isEmpty))
-    }
-
-    var homeGlassY: CGFloat {
-        status["authMethod"] as? String == "local" ? localContextSliderFrame.maxY + localContextBottomMargin : mainGlassY
+            !(status["error"] as? String ?? "").isEmpty)
     }
 
     func render() {
@@ -1449,27 +1355,23 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
             selector.selectItem(at: selector.itemArray.firstIndex { $0.representedObject as? String == L10n.selection } ?? 0)
             selector.isEnabled = !busy && !terminating
         }
-        let homeOffset = homeGlassY - mainGlassY
-        let connectedSize = NSSize(width: homeWindowSize.width, height: homeWindowSize.height + homeOffset)
-        let size = currentView == "connected" ? connectedSize :
+        let size = currentView == "connected" ? homeWindowSize :
             currentView == "settings" ? settingsWindowSize :
-            currentView == "device" ? githubDeviceWindowSize :
-            currentView == "add-account" ? addAccountWindowSize : windowSize
+            currentView == "device" ? githubDeviceWindowSize : windowSize
         if window.contentView?.bounds.size != size {
             let top = window.frame.maxY
             window.setContentSize(size)
             window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: top))
         }
-        (window.contentView as? GlassBackdropView)?.setGlassTopInset(currentView == "connected" ? homeGlassY : 0)
+        (window.contentView as? GlassBackdropView)?.setGlassTopInset(currentView == "connected" ? mainGlassY : 0)
         for (key, y) in [("codex", 109), ("claude", 153), ("copilot", 197), ("workbuddy", 241), ("antigravity", 285)] {
-            controls[key]?.frame.origin.y = CGFloat(y) + homeOffset
+            controls[key]?.frame.origin.y = CGFloat(y)
         }
         controls["connect"]?.frame.origin.y = 160
         let noticeFrame: NSRect
         switch currentView {
         case "starting": noticeFrame = NSRect(x: 40, y: 130, width: 320, height: 90)
         case "connected": noticeFrame = NSRect(x: 28, y: 42, width: 344, height: 42)
-        case "add-account": noticeFrame = NSRect(x: 24, y: 96, width: 352, height: 32)
         case "settings": noticeFrame = NSRect(x: 48, y: 8, width: 328, height: 32)
         // case "client", "server": noticeFrame = NSRect(x: 32, y: 316, width: 336, height: 48)
         case "device": noticeFrame = NSRect(x: 40, y: 160, width: 320, height: 32)
@@ -1535,31 +1437,23 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         for (key, field) in [("startup", "startAtLogin"), ("tray", "closeToTray")] {
             (controls[key] as? NSButton)?.state = settings[field] as? Bool == true ? .on : .off
         }
-        // let prefix = status["authMethod"] as? String == "remote" ? "Server: " : "@"
-        let prefix = status["authMethod"] as? String == "local" ? "" : "@"
-        setLabel("account", "\(prefix)\(status["username"] as? String ?? "")")
+        setLabel("account", "@\(status["username"] as? String ?? "")")
         (controls["account"] as? NSTextField)?.textColor = NativeColors.appStoreWhite(NativeColors.brandPink)
         (controls["settingsTitle"] as? NSTextField)?.textColor = colors.text
-        (controls["addAccountTitle"] as? NSTextField)?.textColor = colors.text
         (controls["githubDeviceTitle"] as? NSTextField)?.textColor = colors.text
         (controls["appearanceLabel"] as? NSTextField)?.textColor = colors.text
         (controls["languageLabel"] as? NSTextField)?.textColor = colors.text
-        let localAccount = status["authMethod"] as? String == "local"
         for key in ["usageLabel", "usageValue"] {
             controls[key]?.frame.origin.y = 42
             (controls[key] as? NSTextField)?.textColor = NativeColors.onBlack.muted
+            controls[key]?.isHidden = currentView != "connected" || usageValues == nil
         }
-        for key in ["usageLabel", "usageValue"] { controls[key]?.isHidden = currentView != "connected" || (!localAccount && usageValues == nil) }
-        if localAccount {
-            setLabel("usageLabel", "Context window")
-        } else {
-            setLabel("usageLabel", "AI credits this cycle")
-            for key in ["usageLabel", "usageValue"] {
-                controls[key]?.toolTip = nil
-                (controls[key] as? NSTextField)?.setAccessibilityHelp(nil)
-            }
+        setLabel("usageLabel", "AI credits this cycle")
+        for key in ["usageLabel", "usageValue"] {
+            controls[key]?.toolTip = nil
+            (controls[key] as? NSTextField)?.setAccessibilityHelp(nil)
         }
-        if !localAccount, let (used, total) = usageValues {
+        if let (used, total) = usageValues {
             let formatter = NumberFormatter()
             formatter.numberStyle = .decimal
             formatter.locale = L10n.locale
@@ -1570,7 +1464,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         }
         var message = notice
         if message.isEmpty { message = refreshError }
-        if message.isEmpty, currentView == "connected", localAccount { message = contextError }
         if message.isEmpty { message = status["error"] as? String ?? "" }
         if message.isEmpty, currentView == "settings" { message = settings["error"] as? String ?? "" }
         // if message.isEmpty, currentView == "client" { message = "No GitHub sign-in needed. Disconnect the current source before connecting." }
@@ -1580,11 +1473,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         controls["notice"]?.isHidden = ["connected", "starting"].contains(currentView) && message.isEmpty
         (controls["notice"] as? NSTextField)?.alignment = currentView == "starting" ? .center : .left
         controls["startingText"]?.isHidden = currentView != "starting" || !message.isEmpty
-        controls["settings"]?.isHidden = ["starting", "add-account", "device", "settings"].contains(currentView)
+        controls["settings"]?.isHidden = ["starting", "device", "settings"].contains(currentView)
         if let back = controls["cancelAccount"] as? NSButton {
-            let isAddAccount = ["add-account", "device"].contains(currentView)
-            back.frame.origin = isAddAccount ? NSPoint(x: 16, y: 0) : NSPoint(x: 184, y: 310)
-            back.title = L(isAddAccount ? "Back" : "Cancel")
+            let isDevice = currentView == "device"
+            back.frame.origin = isDevice ? NSPoint(x: 16, y: 0) : NSPoint(x: 184, y: 310)
+            back.title = L(isDevice ? "Back" : "Cancel")
             back.setAccessibilityLabel(back.title)
             back.toolTip = back.title
         }
@@ -1593,12 +1486,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
            currentView != "device", !terminating, message != "Changes are saved automatically." {
             (controls["notice"] as? NSTextField)?.textColor = colors.danger
         }
-        renderLocalSetup()
-        renderLocalContext()
         if hasHeaderNotice {
-            for key in ["usageLabel", "usageValue", "contextSlider"] { controls[key]?.isHidden = true }
+            for key in ["usageLabel", "usageValue"] { controls[key]?.isHidden = true }
         }
-        let defaultKey = ["add-account": "addLocal", "idle": "connect"][currentView]
+        let defaultKey = currentView == "idle" ? "connect" : nil
         window.defaultButtonCell = defaultKey.flatMap { (controls[$0] as? NSButton)?.cell as? NSButtonCell }
         if L10n.isRTL {
             for (key, view) in controls {
@@ -1667,7 +1558,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         let accounts = status["accounts"] as? [[String: Any]] ?? []
         let listHeight = CGFloat(accounts.count) * 36
         let visibleHeight = min(216, listHeight)
-        let content = AccountListView(frame: NSRect(x: 0, y: 0, width: 264, height: visibleHeight + 85))
+        let content = AccountListView(frame: NSRect(x: 0, y: 0, width: 264, height: visibleHeight + 49))
         content.onCancel = { [weak self] in self?.accountPopover?.performClose(nil) }
         let list = AccountListView(frame: NSRect(x: 0, y: 0, width: 264, height: listHeight))
         list.onCancel = content.onCancel
@@ -1688,19 +1579,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         divider.isHidden = accounts.isEmpty
         content.addSubview(divider)
         let addGitHub = NativeButton(frame: NSRect(x: 8, y: visibleHeight + 9, width: 248, height: 32))
-        let addLocal = NativeButton(frame: NSRect(x: 8, y: visibleHeight + 45, width: 248, height: 32))
-        for (button, key, title, action) in [
-            (addGitHub, "accountAddGitHub", "Add GitHub account", #selector(addGitHubAccount)),
-            (addLocal, "accountAddLocal", "Add a local model", #selector(addLocalAccount))
-        ] {
-            button.key = key
-            button.title = L(title)
-            button.setAccessibilityLabel(button.title)
-            button.isBordered = false
-            button.target = self
-            button.action = action
-            content.addSubview(button)
-        }
+        addGitHub.key = "accountAddGitHub"
+        addGitHub.title = L("Add GitHub account")
+        addGitHub.setAccessibilityLabel(addGitHub.title)
+        addGitHub.isBordered = false
+        addGitHub.target = self
+        addGitHub.action = #selector(addGitHubAccount)
+        content.addSubview(addGitHub)
         let controller = NSViewController()
         controller.view = content
         let popover = NSPopover()
@@ -1747,9 +1632,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
     func accountAction(_ path: String, _ username: String) {
         guard !busy, !terminating else { return }
         accountPopover?.close()
-        if path == "/api/accounts/switch", username.hasPrefix("local:") {
-            selectedLocalModel = String(username.dropFirst(6))
-        }
         action(path, ["username": username])
     }
     @objc func addAccount() {
@@ -1794,107 +1676,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
             self.render()
         }
     }
-    @objc func addLocalAccount() {
-        guard !busy, !terminating else { return }
-        accountPopover?.close()
-        addingAccount = true
-        currentView = "add-account"
-        notice = ""
-        selectedLocalModel = ""
-        render()
-        loadLocalModels()
-        window.makeFirstResponder(controls["localModel"])
-    }
-    func loadLocalModels() {
-        request("/api/local/models") { [weak self] value, error in
-            guard let self else { return }
-            if let value {
-                self.localModels = value["models"] as? [[String: Any]] ?? []
-                if self.selectedLocalModel.isEmpty { self.selectedLocalModel = value["recommended"] as? String ?? "" }
-                if let picker = self.controls["localModel"] as? NSPopUpButton {
-                    picker.removeAllItems()
-                    picker.autoenablesItems = false
-                    for model in self.localModels {
-                        let title = (model["name"] as? String ?? "") + (model["recommended"] as? Bool == true ? " · " + L("Recommended") : "")
-                        picker.addItem(withTitle: title)
-                        picker.lastItem?.representedObject = model["id"]
-                        picker.lastItem?.isEnabled = model["available"] as? Bool == true
-                        let reason = model["reason"] as? String ?? ""
-                        picker.lastItem?.toolTip = L(reason.isEmpty ? model["warning"] as? String ?? "" : reason)
-                    }
-                    picker.selectItem(at: self.localModels.firstIndex { $0["id"] as? String == self.selectedLocalModel } ?? -1)
-                }
-                if value["supported"] as? Bool == false { self.notice = value["error"] as? String ?? "Local models are unavailable" }
-            } else if let error { self.notice = error }
-            self.render()
-        }
-    }
-    @objc func selectLocalModel(_ sender: NSPopUpButton) {
-        selectedLocalModel = sender.selectedItem?.representedObject as? String ?? ""
-        notice = ""
-        render()
-    }
-    @objc func addLocalModel() {
-        guard !selectedLocalModel.isEmpty else { return }
-        action("/api/local/add", ["model": selectedLocalModel])
-    }
-    func renderLocalSetup() {
-        guard currentView == "add-account" else { return }
-        let local = status["local"] as? [String: Any] ?? [:]
-        let stage = local["stage"] as? String ?? ""
-        let preparing = localSetupPending && !["Error", "Paused", "Ready"].contains(stage)
-        (controls["localModel"] as? NSPopUpButton)?.isEnabled = !busy && !preparing
-        let selected = localModels.first { $0["id"] as? String == selectedLocalModel }
-        if let add = controls["addLocal"] as? NSButton {
-            add.isEnabled = !busy && !preparing && selected?["available"] as? Bool == true
-            add.title = L(localSetupPending && stage == "Error" ? "Retry" : "Add")
-        }
-        var text = ""
-        if localSetupPending {
-            let downloaded = (local["downloaded"] as? NSNumber)?.int64Value ?? 0
-            let total = (local["total"] as? NSNumber)?.int64Value ?? 0
-            let completedSteps = (local["completedSteps"] as? NSNumber)?.intValue ?? 0
-            let totalSteps = (local["totalSteps"] as? NSNumber)?.intValue ?? 0
-            let packages = (local["packages"] as? NSNumber)?.intValue ?? 0
-            text = stage
-            if stage == "Downloading" { text = "Downloading model" }
-            if stage == "Starting" { text = "Starting model" }
-            if stage == "Connecting" { text = "Connecting model" }
-            if stage == "Installing", let detail = local["detail"] as? String { text = detail }
-            text = L(text)
-            if totalSteps > 0 {
-                let currentStep = min(totalSteps, max(1, completedSteps + 1))
-                text = "\(currentStep)/\(totalSteps)  \(text)"
-            }
-            if total > 0 { text += " · " + ByteCountFormatter.string(fromByteCount: downloaded, countStyle: .file) + " / " + ByteCountFormatter.string(fromByteCount: total, countStyle: .file) }
-            else if downloaded > 0 { text += " · " + L10n.format("{0} downloaded", ByteCountFormatter.string(fromByteCount: downloaded, countStyle: .file)) }
-            else if packages > 0 { text += " · " + L10n.format("{0} downloaded", packages.formatted(.number.locale(L10n.locale))) }
-            if let progress = controls["localProgress"] as? NSProgressIndicator {
-                progress.isIndeterminate = total <= 0 && totalSteps <= 0 && preparing
-                if progress.isIndeterminate {
-                    progress.startAnimation(nil)
-                } else {
-                    progress.stopAnimation(nil)
-                    let bytes = total > 0 ? Double(downloaded) / Double(total) : 0
-                    let fraction = totalSteps > 0 ? (Double(completedSteps) + max(0, min(1, bytes))) / Double(totalSteps) : 0
-                    progress.doubleValue = max(0, min(1, totalSteps > 0 ? fraction : bytes))
-                }
-                progress.setAccessibilityHelp(text)
-            }
-            if stage == "Error" { setLabel("notice", local["error"] as? String ?? "Local setup failed"); (controls["notice"] as? NSTextField)?.textColor = NativeColors.current.danger }
-        } else if let bytes = selected?["bytes"] as? NSNumber {
-            text = ByteCountFormatter.string(fromByteCount: bytes.int64Value, countStyle: .file)
-            if let warning = selected?["warning"] as? String, !warning.isEmpty { text += " · " + L(warning) }
-        }
-        setLabel("localProgressText", text)
-        controls["localProgressText"]?.isHidden = !((controls["notice"] as? NSTextField)?.stringValue.isEmpty ?? true)
-        controls["localProgress"]?.isHidden = !preparing
-    }
     @objc func cancelAddAccount() {
         guard !busy else { return }
         deviceRevision += 1
         deviceLoading = false
-        if localSetupPending { action("/api/local/cancel"); return }
         addingAccount = false
         deviceCode = ""
         currentView = status["connected"] as? Bool == true ? "connected" : "idle"
@@ -1908,81 +1693,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         notice = ""
         render()
         window.makeFirstResponder(controls["startup"])
-    }
-    func loadLocalContext() {
-        let id = localContextModelID
-        guard !id.isEmpty, !contextLoading, !busy else { return }
-        contextLoading = true
-        let revision = contextRevision
-        request("/api/local/models") { [weak self] value, error in
-            guard let self else { return }
-            self.contextLoading = false
-            guard revision == self.contextRevision, id == self.localContextModelID else { return }
-            if let value, value["supported"] as? Bool == true {
-                self.contextModels = value["models"] as? [[String: Any]] ?? []
-                let model = self.contextModels.first { $0["id"] as? String == id }
-                let configured = model?["contextWindow"] as? Int ?? 0
-                self.contextError = self.contextChoices.contains(configured) ? "" : "No context settings are available for this model."
-            } else {
-                self.contextError = error ?? value?["error"] as? String ?? "Local context settings are unavailable."
-            }
-            self.render()
-        }
-    }
-    var localContextModelID: String { status["localModel"] as? String ?? "" }
-    var contextChoices: [Int] {
-        contextModels.first { $0["id"] as? String == localContextModelID }?["contextChoices"] as? [Int] ?? []
-    }
-    func contextTokenText(_ value: Int) -> String {
-        L10n.format("{0} tokens", value.formatted(.number.locale(L10n.locale)))
-    }
-    @objc func saveLocalContext(_ sender: NSSlider) {
-        guard currentView == "connected", status["authMethod"] as? String == "local",
-              !busy, contextChoices.indices.contains(sender.integerValue) else { return }
-        contextRevision += 1
-        action("/api/local/context", ["model": localContextModelID, "contextWindow": contextChoices[sender.integerValue]])
-    }
-    func renderLocalContext() {
-        guard let slider = controls["contextSlider"] as? NSSlider else { return }
-        slider.isHidden = currentView != "connected" || status["authMethod"] as? String != "local"
-        guard !slider.isHidden else {
-            if window.firstResponder === slider {
-                window.makeFirstResponder(currentView == "connected" ? controls["accounts"] : nil)
-            }
-            return
-        }
-        let choices = contextChoices
-        let model = contextModels.first { $0["id"] as? String == localContextModelID }
-        let configured = model?["contextWindow"] as? Int ?? 0
-        let index = choices.firstIndex(of: configured)
-        slider.isEnabled = !busy && index != nil
-        slider.trackFillColor = NativeColors.current.accent
-        guard let index else {
-            setLabel("usageValue", "")
-            return
-        }
-        slider.maxValue = Double(choices.count - 1)
-        slider.numberOfTickMarks = choices.count
-        if !busy { slider.integerValue = index }
-        let value = choices[slider.integerValue]
-        let text = contextTokenText(value)
-        setLabel("usageValue", text)
-        slider.setAccessibilityValueDescription(text)
-        let active = model?["activeContextWindow"] as? Int ?? configured
-        let pending = model?["contextPending"] as? Bool == true
-        let recommended = model?["recommendedContextWindow"] as? Int ?? 0
-        let applying = busy && actionFocus === slider
-        setLabel("usageLabel", applying ? "Working..." : contextRestartModels.contains(localContextModelID)
-                 ? "Restart Codex to apply" : value == recommended ? "Context · recommended" : "Context window")
-        let applies = L("Context capacity applies immediately. Restart Codex to reload its budget.")
-        let recommendation = choices.contains(recommended) ? L10n.format("Recommended for your RAM: {0}. This is a conservative starting point, not a memory guarantee.", contextTokenText(recommended)) + "\n" : ""
-        let help = L("Use Left and Right Arrow to choose a token capacity.") + "\n" + recommendation + L10n.format("Range: {0} to {1}.", contextTokenText(choices[0]), contextTokenText(choices[choices.count - 1])) + "\n" + L("More tokens use more memory and may be slower. 4-bit KV compression stays enabled.") + "\n" + (pending ? L10n.format("Active: {0}. Waiting for runtime confirmation.", contextTokenText(active)) : applies)
-        slider.toolTip = "\(text)\n\(help)"
-        slider.setAccessibilityHelp(help)
-        for key in ["usageLabel", "usageValue"] {
-            controls[key]?.toolTip = help
-            (controls[key] as? NSTextField)?.setAccessibilityHelp(help)
-        }
     }
     /*
     func fieldValue(_ key: String) -> String {
@@ -2078,6 +1788,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        refresh()
     }
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if !closeToTray { return true }

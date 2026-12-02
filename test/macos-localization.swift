@@ -17,12 +17,6 @@ final class LocalizationCheckDelegate: AppDelegate {
             if holdDeviceReply { deviceReply = completion } else { completion(deviceFixture, nil) }
             return
         }
-        if path == "/api/local/models" {
-            completion(["supported": true, "recommended": "fixture-model", "models": [
-                ["id": "fixture-model", "name": "Fixture", "available": true, "bytes": 1024]
-            ]], nil)
-            return
-        }
         check(path == "/api/language", "Language changes never call account or inference APIs")
         check(notice.isEmpty, "Language saves stay silent")
         if failSave { completion(nil, "Could not save language.") }
@@ -114,7 +108,7 @@ for language in L10n.languages {
     subject.addGitHubAccount()
     check(subject.currentView == "device" && subject.requests.count == beforeGitHub + 1 &&
           subject.requests.last?.0 == "/api/start" && subject.browserOpens == 0 &&
-          subject.controls["localModel"]!.isHidden && subject.controls["token"] == nil && subject.controls["tokenView"] == nil && subject.controls["login"] == nil &&
+          subject.controls["localModel"] == nil && subject.controls["token"] == nil && subject.controls["tokenView"] == nil && subject.controls["login"] == nil &&
           !subject.controls["code"]!.isHidden && subject.controls["addGitHub"] == nil &&
           (subject.controls["githubDeviceTitle"] as! NSTextField).stringValue == L("Add GitHub account"),
           "\(code) GitHub only offers device authorization, without token input or auto-opening a browser")
@@ -125,19 +119,6 @@ for language in L10n.languages {
           subject.controls["copy"]!.frame.maxY == 148,
           "\(code) Unified GitHub setup retains the header and 24-point page margins")
     subject.cancelAddAccount()
-    subject.addLocalAccount()
-    check(subject.currentView == "add-account" && subject.requests.last?.0 == "/api/local/models" &&
-          subject.controls["token"] == nil && subject.controls["code"]!.isHidden &&
-          (subject.controls["addAccountTitle"] as! NSTextField).stringValue == L("Add a local model"),
-          "\(code) Local model setup remains separate from GitHub auth")
-    let add = subject.controls["addLocal"] as! NativeButton
-    check(add.frame.minX == 24 && add.frame.maxX == 376 &&
-          addAccountWindowSize.height - add.frame.maxY == 24 && add.isPrimaryAction && add.isEnabled &&
-          subject.window.defaultButtonCell === add.cell,
-          "\(code) Local Add retains the 24-point footer margin and Enter behavior")
-    if ProcessInfo.processInfo.environment["KOBASHI_SCREENSHOT_OUTPUT"] != nil, ["en", "ar"].contains(code) {
-        try capture(subject, directory: URL(fileURLWithPath: "/private/tmp/kobashi-ui-review/" + code), name: "add-account", caption: L("One source. Your coding tools."))
-    }
     subject.addingAccount = false
     subject.currentView = "settings"
     subject.render()
