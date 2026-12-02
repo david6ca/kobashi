@@ -141,7 +141,7 @@ func TestPNGRecompressionPreservesPixelsAndMetadata(t *testing.T) {
 }
 
 func TestPNGProxyOptimizationPreservesRequestSemantics(t *testing.T) {
-	for _, client := range []string{"Codex", "Copilot"} {
+	for _, client := range []string{"Codex"} {
 		t.Run(client, func(t *testing.T) {
 			logs := captureDiagnostics(t)
 			original := pngFixture(t)
@@ -183,7 +183,7 @@ func TestPNGProxyOptimizationPreservesRequestSemantics(t *testing.T) {
 				}
 				return response(200, object{"status": "completed"}), nil
 			})
-			a.state = session{Token: "account", Codex: true, Copilot: true}
+			a.state = session{Token: "account", Codex: true, Antigravity: true}
 			a.bearer, a.expiry = "current", float64(time.Now().Add(time.Hour).Unix())
 			a.models.sessionStarted = true
 			w := httptest.NewRecorder()
@@ -192,7 +192,7 @@ func TestPNGProxyOptimizationPreservesRequestSemantics(t *testing.T) {
 				a.codex(w, r)
 			} else {
 				r.Header.Set("Authorization", "Bearer PROXY_MANAGED")
-				a.copilotApp(w, r)
+				a.antigravity(w, r)
 			}
 			if calls != 1 || w.Code != 200 || !strings.Contains(logs.String(), "lossless_png images=3") {
 				t.Fatal("unexpected forwarding or missing compression diagnostics", calls, w.Code)

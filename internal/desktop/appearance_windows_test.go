@@ -20,7 +20,7 @@ import (
 )
 
 func TestBridgeStatusText(t *testing.T) {
-	for _, id := range []int{idClaude, idCodex, idCopilot} {
+	for _, id := range []int{idClaude, idCodex, idWorkBuddy, idAntigravity} {
 		for _, pending := range []bool{false, true} {
 			for _, on := range []bool{false, true} {
 				want := "Paused"
@@ -100,7 +100,7 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 	}
 	w := &Window{dpi: 96, view: "idle", settings: map[string]any{"startAtLogin": true, "closeToTray": true},
 		status: map[string]any{"version": "2.1.6", "username": "example", "codexEnabled": false, "claudeEnabled": true,
-			"copilotEnabled": true, "copilotURL": "http://127.0.0.1:18925/v1",
+			"workbuddyEnabled": true,
 			"usage": map[string]any{"creditsUsed": float64(12), "entitlement": float64(100)}}}
 	if err := w.loadArtwork(); err != nil {
 		t.Fatal(err)
@@ -203,7 +203,7 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 		if w.busy {
 			t.Fatal("sign-in raced startup")
 		}
-		connected := map[string]any{"ready": true, "connected": true, "copilotEnabled": false}
+		connected := map[string]any{"ready": true, "connected": true, "workbuddyEnabled": false}
 		w.accept(event{path: "refresh", value: connected})
 		if w.view != "connected" {
 			t.Fatal("restored login did not open the connected screen")
@@ -360,7 +360,7 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 			t.Fatal("saved accounts are unreachable after token-based disconnect")
 		}
 	}()
-	for id, want := range map[int]string{idCodex: "Codex", idClaude: "Claude Code", idCopilot: "GitHub Copilot"} {
+	for id, want := range map[int]string{idCodex: "Codex", idClaude: "Claude Code", idWorkBuddy: "WorkBuddy", idAntigravity: "Google Antigravity"} {
 		for _, c := range w.controls {
 			if c.id == id && strings.ReplaceAll(c.title, "&", "") != want {
 				t.Fatal("client label should omit Bridge", id, c.title)
@@ -502,11 +502,11 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 		t.Helper()
 		var client rect
 		proc("GetClientRect", w.Handle, uintptr(unsafe.Pointer(&client)))
-		if client.Right != int32(windowWidth*w.dpi/96) || client.Bottom != int32(356*w.dpi/96) {
+		if client.Right != int32(windowWidth*w.dpi/96) || client.Bottom != int32(312*w.dpi/96) {
 			t.Fatalf("connected/%d DPI does not preserve the padded content size: %v", w.dpi, client)
 		}
 		for id, y := range map[int]int{7: 24, 8: 58, idAccounts: 20, idCodex: 118, idClaude: 162,
-			idCopilot: 206, idWorkBuddy: 250, idAntigravity: 294} {
+			idWorkBuddy: 206, idAntigravity: 250} {
 			var bounds rect
 			proc("GetWindowRect", w.control(id), uintptr(unsafe.Pointer(&bounds)))
 			proc("MapWindowPoints", 0, w.Handle, uintptr(unsafe.Pointer(&bounds)), 2)
@@ -598,7 +598,7 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 				assertStatus(idAccounts, "Accounts", w.palette.connected)
 				assertConnectedLayout()
 				for _, enabled := range []bool{true, false} {
-					for _, key := range []string{"claudeEnabled", "codexEnabled", "copilotEnabled", "workbuddyEnabled", "antigravityEnabled"} {
+					for _, key := range []string{"claudeEnabled", "codexEnabled", "workbuddyEnabled", "antigravityEnabled"} {
 						w.status[key] = enabled
 					}
 					w.render()
@@ -611,14 +611,14 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 					if enabled {
 						sampleX = 364 - 54 + 10
 					}
-					for _, id := range []int{idClaude, idCodex, idCopilot, idWorkBuddy, idAntigravity} {
+					for _, id := range []int{idClaude, idCodex, idWorkBuddy, idAntigravity} {
 						im := captureClient(t, w.control(id), 364, 44)
 						if got := im.NRGBAAt(sampleX, 22); got != want {
 							t.Fatal("toggle track does not reflect state", theme, id, enabled, got, want)
 						}
 					}
 				}
-				w.status["claudeEnabled"], w.status["codexEnabled"], w.status["copilotEnabled"] = true, false, true
+				w.status["claudeEnabled"], w.status["codexEnabled"], w.status["workbuddyEnabled"] = true, false, true
 				w.render()
 			}
 			if view == "idle" || view == "connected" {
@@ -663,10 +663,9 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 	}
 	for id, want := range map[int]rect{
 		idSettings: {344, 8, 376, 40},
-		idCodex:    {18, 118, 382, 162}, idClaude: {18, 162, 382, 206},
-		idCopilot:     {18, 206, 382, 250},
-		idWorkBuddy:   {18, 250, 382, 294},
-		idAntigravity: {18, 294, 382, 338},
+		idCodex:       {18, 118, 382, 162}, idClaude: {18, 162, 382, 206},
+		idWorkBuddy:   {18, 206, 382, 250},
+		idAntigravity: {18, 250, 382, 294},
 		idStartup:   {16, 64, 384, 96}, idTray: {16, 100, 384, 132},
 		idAppearanceLabel: {24, 147, 176, 165},
 		idSettingsBack:    {16, 16, 48, 48},
@@ -678,7 +677,7 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 			t.Fatal("control does not match expected UI geometry", id, got, want)
 		}
 	}
-	for _, id := range []int{idClaude, idCodex, idCopilot, idStartup, idTray} {
+	for _, id := range []int{idClaude, idCodex, idWorkBuddy, idAntigravity, idStartup, idTray} {
 		if proc("GetWindowLongW", w.control(id), ^uintptr(15))&0xf != 3 {
 			t.Fatal("custom appearance discarded native checkbox semantics", id)
 		}
@@ -738,7 +737,7 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 			gdi.NewProc("SelectObject").Call(dc, old)
 			old, _, _ = gdi.NewProc("SelectObject").Call(dc, w.font)
 			for _, on := range []bool{false, true} {
-				text := bridgeStatusText(idCopilot, on, false)
+				text := bridgeStatusText(idWorkBuddy, on, false)
 				var extent point
 				if result, _, _ := gdi.NewProc("GetTextExtentPoint32W").Call(dc, uintptr(unsafe.Pointer(wide(text))),
 					uintptr(len(syscall.StringToUTF16(text))-1), uintptr(unsafe.Pointer(&extent))); result == 0 {
@@ -772,15 +771,15 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 			w.render()
 			assertStatus(idAccounts, "Accounts", w.palette.connected)
 			assertConnectedLayout()
-			for _, id := range []int{idCodex, idClaude, idCopilot} {
+			for _, id := range []int{idCodex, idClaude, idWorkBuddy, idAntigravity} {
 				w.busy, w.pendingBridge = true, id
 				w.render()
 				assertConnectedLayout()
 				if got := bridgeStatusText(id, false, w.pendingBridge == id); got != "Working..." {
 					t.Fatal("pending Bridge status is missing", id, got)
 				}
-				w.accept(event{path: "/api/toggle-copilot", value: map[string]any{
-					"codexEnabled": false, "claudeEnabled": true, "copilotEnabled": true,
+				w.accept(event{path: "/api/toggle-workbuddy", value: map[string]any{
+					"codexEnabled": false, "claudeEnabled": true, "workbuddyEnabled": true,
 					"notice": "Kobashi provider registered and selected for the current local session.",
 				}})
 				assertConnectedLayout()
@@ -788,24 +787,19 @@ func TestNativeAppearanceMatchesExistingInterface(t *testing.T) {
 					t.Fatal("successful toggle leaves progress or provider explanation behind")
 				}
 			}
-			for _, source := range []string{"notice", "copilot-ready", "copilot-pending", "error"} {
+			for _, source := range []string{"notice", "workbuddy-ready", "error"} {
 				if source == "notice" {
 					w.notice = "Could not save settings."
-				} else if source == "copilot-ready" {
-					w.accept(event{path: "/api/toggle-copilot", value: map[string]any{
-						"codexEnabled": false, "claudeEnabled": true, "copilotEnabled": true,
-						"notice": "Kobashi provider registered and selected for the current local session.",
-					}})
-				} else if source == "copilot-pending" {
-					w.accept(event{path: "/api/toggle-copilot", value: map[string]any{
-						"codexEnabled": false, "claudeEnabled": true, "copilotEnabled": true,
-						"notice": "Kobashi registered; no session was switched. Select its model when idle.",
+				} else if source == "workbuddy-ready" {
+					w.accept(event{path: "/api/toggle-workbuddy", value: map[string]any{
+						"codexEnabled": false, "claudeEnabled": true, "workbuddyEnabled": true,
+						"notice": "Kobashi provider registered.",
 					}})
 				} else {
 					w.status["error"] = "GitHub needs authorization."
 				}
 				w.render()
-				if strings.HasPrefix(source, "copilot-") {
+				if strings.HasPrefix(source, "workbuddy-") {
 					assertConnectedLayout()
 					if w.notice != "" {
 						t.Fatal("successful provider registration must be silent")

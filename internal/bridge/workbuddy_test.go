@@ -45,7 +45,7 @@ func TestWorkBuddyToggleRestoresOnlyManagedEntry(t *testing.T) {
 				t.Fatal(result.Body.String())
 			}
 			s := a.snapshot()
-			if !s.WorkBuddy || s.Copilot || s.Codex || s.Claude {
+			if !s.WorkBuddy || s.Codex || s.Claude || s.Antigravity {
 				t.Fatal("WorkBuddy switch changed another client's state")
 			}
 			doc, err := a.readWorkBuddyModels()
@@ -186,11 +186,6 @@ func TestWorkBuddyProxyStreamingToolsAndIndependentSwitch(t *testing.T) {
 	a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", body))
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"tool_calls"`) || !strings.Contains(w.Body.String(), "[DONE]") || calls != 1 {
 		t.Fatal("stream or tool call was lost", w.Code, w.Body.String())
-	}
-	w = httptest.NewRecorder()
-	a.copilotApp(w, copilotRequest("POST", "/v1/chat/completions", body))
-	if w.Code != 401 || calls != 1 {
-		t.Fatal("WorkBuddy enabled the Copilot endpoint")
 	}
 	for _, fixture := range []struct {
 		method, path, key, origin string

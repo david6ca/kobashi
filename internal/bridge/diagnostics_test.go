@@ -41,7 +41,7 @@ func captureDiagnostics(t *testing.T) *diagnosticBuffer {
 }
 
 func TestProxyDiagnosticsStreamEndings(t *testing.T) {
-	for _, client := range []string{"Codex", "Copilot"} {
+	for _, client := range []string{"Codex"} {
 		for _, fixture := range []struct {
 			name, path, source, outcome string
 			readError                   bool
@@ -69,14 +69,14 @@ func TestProxyDiagnosticsStreamEndings(t *testing.T) {
 					result.Body = io.NopCloser(source)
 					return result, nil
 				})
-				a.state = session{Token: "private-account-token", Codex: true, Copilot: true}
+				a.state = session{Token: "private-account-token", Codex: true, Antigravity: true}
 				a.bearer, a.expiry = "private-upstream-token", float64(time.Now().Add(time.Hour).Unix())
 				a.models.sessionStarted = true
 				r := httptest.NewRequest("POST", fixture.path+"?private-query", strings.NewReader(`{"model":"gpt-test","stream":true,"input":"private-input"}`))
 				w := httptest.NewRecorder()
-				if client == "Copilot" {
+				if client == "Antigravity" {
 					r.Header.Set("Authorization", "Bearer PROXY_MANAGED")
-					a.copilotApp(w, r)
+					a.antigravity(w, r)
 				} else {
 					a.codex(w, r)
 				}

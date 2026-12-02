@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-type Ports struct{ Codex, Control, Claude, Copilot int }
+type Ports struct{ Codex, Control, Claude int }
 type Options struct {
 	Home, CodexHome, Executable, AppPath, Version, ControlToken string
 	Ports                                                       Ports
@@ -40,7 +40,6 @@ type session struct {
 	Username    string    `json:"username"`
 	Codex       bool      `json:"codexEnabled"`
 	Claude      bool      `json:"claudeEnabled"`
-	Copilot     bool      `json:"copilotEnabled"`
 	WorkBuddy   bool      `json:"workbuddyEnabled"`
 	Antigravity bool      `json:"antigravityEnabled"`
 	Method      string    `json:"authMethod"`
@@ -90,14 +89,9 @@ type App struct {
 	stopOnce                      sync.Once
 	stopError                     error
 	watchOnce                     sync.Once
-	copilotWatchOnce              sync.Once
 	workBuddyWatchOnce            sync.Once
 	antigravityWatchOnce          sync.Once
 	closed                        chan struct{}
-	copilotSession                func() (copilotSelection, error)
-	copilotSessions               func() ([]copilotSelection, error)
-	copilotLocalSessions          func() ([]copilotSelection, error)
-	copilotRouting                copilotRouting
 	antigravityCC                 *antigravityCloudCodeClient
 	// shared          sharedConfig
 	// sharedServer    *http.Server
@@ -121,10 +115,7 @@ func New(options Options) (*App, error) {
 		}
 	}
 	if options.Ports == (Ports{}) {
-		options.Ports = Ports{18921, 18922, 18923, 18925}
-	}
-	if options.Ports.Copilot == 0 {
-		options.Ports.Copilot = options.Ports.Codex + 4
+		options.Ports = Ports{18921, 18922, 18923}
 	}
 	if options.ControlToken == "" {
 		options.ControlToken = rand.Text()
@@ -181,9 +172,6 @@ func New(options Options) (*App, error) {
 }
 func (a *App) ControlToken() string { return a.options.ControlToken }
 func (a *App) ControlURL() string   { return fmt.Sprintf("http://127.0.0.1:%d", a.options.Ports.Control) }
-func (a *App) CopilotURL() string {
-	return fmt.Sprintf("http://127.0.0.1:%d/v1", a.options.Ports.Copilot)
-}
 func (a *App) WorkBuddyURL() string {
 	return fmt.Sprintf("http://127.0.0.1:%d/v1", a.options.Ports.Codex+5)
 }
@@ -202,8 +190,8 @@ func (a *App) report(err error) {
 	a.mu.Unlock()
 }
 func (a *App) Start() error {
-	handlers := []http.Handler{http.HandlerFunc(a.codex), http.HandlerFunc(a.control), http.HandlerFunc(a.claude), http.HandlerFunc(a.copilotApp), http.HandlerFunc(a.workBuddy), http.HandlerFunc(a.antigravity)}
-	ports := []int{a.options.Ports.Codex, a.options.Ports.Control, a.options.Ports.Claude, a.options.Ports.Copilot, a.options.Ports.Codex + 5, a.options.Ports.Codex + 6}
+	handlers := []http.Handler{http.HandlerFunc(a.codex), http.HandlerFunc(a.control), http.HandlerFunc(a.claude), http.HandlerFunc(a.workBuddy), http.HandlerFunc(a.antigravity)}
+	ports := []int{a.options.Ports.Codex, a.options.Ports.Control, a.options.Ports.Claude, a.options.Ports.Codex + 5, a.options.Ports.Codex + 6}
 	listeners := []net.Listener{}
 	for _, port := range ports {
 		listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
@@ -230,7 +218,6 @@ func (a *App) Start() error {
 	}
 	a.wg.Add(1)
 	go func() { defer a.wg.Done(); a.initialize() }()
-	a.startCopilotWatcher()
 	a.startWorkBuddyWatcher()
 	a.startAntigravityWatcher()
 	return nil
@@ -436,11 +423,6 @@ func (a *App) disconnectAccounts(accounts []account) error {
 	defer a.routes.Unlock()
 	state := a.snapshot()
 	var err error
-	if state.Copilot {
-		if err = a.restoreCopilot(); err != nil {
-			return err
-		}
-	}
 	if state.Codex {
 		err = errors.Join(err, a.restoreCodex())
 	}
@@ -678,7 +660,7 @@ func (a *App) control(w http.ResponseWriter, r *http.Request) {
 			a.mu.RLock()
 			s := a.state
 			status := object{"ready": a.ready, "connected": s.active(), "username": s.Username, "authMethod": s.Method, "codexEnabled": s.Codex, "claudeEnabled": s.Claude,
-				"copilotEnabled": s.Copilot, "copilotURL": a.CopilotURL(), "workbuddyEnabled": s.WorkBuddy, "workbuddyURL": a.WorkBuddyURL(),
+				"workbuddyEnabled": s.WorkBuddy, "workbuddyURL": a.WorkBuddyURL(),
 				"antigravityEnabled": s.Antigravity, "antigravityURL": a.AntigravityURL(),
 				"version": a.options.Version, "error": a.lastError, "lastEffort": a.lastEffort, "usage": a.usage, "appearance": a.appearance, "language": a.language}
 			status["accounts"] = publicAccounts(s)
@@ -812,30 +794,6 @@ func (a *App) control(w http.ResponseWriter, r *http.Request) {
 		result = a.clientStates()
 	case "/api/toggle-antigravity":
 		err = a.toggleAntigravity()
-		result = a.clientStates()
-	case "/api/toggle-copilot":
-		state := a.snapshot()
-		if !state.active() {
-			err = errors.New("not connected")
-			break
-		}
-		if !state.Copilot {
-			var notice string
-			notice, err = a.enableCopilot()
-			result = a.clientStates()
-			result.(object)["notice"] = notice
-			break
-		}
-		if err = a.restoreCopilot(); err == nil {
-			a.mu.Lock()
-			a.state.Copilot = false
-			a.mu.Unlock()
-			if err = a.saveSession(); err != nil {
-				a.mu.Lock()
-				a.state.Copilot = true
-				a.mu.Unlock()
-			}
-		}
 		result = a.clientStates()
 	case "/api/toggle-codex", "/api/toggle-claude":
 		state := a.snapshot()

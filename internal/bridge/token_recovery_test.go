@@ -19,7 +19,7 @@ func forbiddenResponse(body string) *http.Response {
 }
 
 func TestForbiddenTokenRecovery(t *testing.T) {
-	for _, client := range []string{"Codex", "Copilot"} {
+	for _, client := range []string{"Codex"} {
 		for _, tc := range []struct {
 			name       string
 			body       string
@@ -64,7 +64,7 @@ func TestForbiddenTokenRecovery(t *testing.T) {
 					}
 					return response(200, object{"id": "recovered", "status": "completed"}), nil
 				})
-				a.state = session{Token: "saved-account", Codex: true, Copilot: true}
+				a.state = session{Token: "saved-account", Codex: true, Antigravity: true}
 				a.bearer, a.expiry = "stale", float64(time.Now().Add(time.Hour).Unix())
 				a.models.sessionStarted = true
 				w := httptest.NewRecorder()
@@ -73,7 +73,7 @@ func TestForbiddenTokenRecovery(t *testing.T) {
 					a.codex(w, r)
 				} else {
 					r.Header.Set("Authorization", "Bearer PROXY_MANAGED")
-					a.copilotApp(w, r)
+					a.antigravity(w, r)
 				}
 				if w.Code != tc.wantStatus || refreshes != tc.refreshes || calls != 1+tc.refreshes {
 					t.Fatalf("status=%d refreshes=%d inference calls=%d", w.Code, refreshes, calls)

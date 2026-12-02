@@ -11,7 +11,7 @@ class AccountCheckDelegate: AppDelegate {
     var popupOpenedAt: TimeInterval?
     var fixture: [String: Any] = [
         "ready": true, "connected": true, "username": "first", "language": "en",
-        "codexEnabled": false, "claudeEnabled": true, "copilotEnabled": true,
+        "codexEnabled": false, "claudeEnabled": true, "workbuddyEnabled": true,
         "accounts": [["username": "first", "selected": true], ["username": "second", "selected": false]]
     ]
 
@@ -142,7 +142,7 @@ class AccountCheckDelegate: AppDelegate {
                       self.requests[0].1["username"] as? String == "second",
                       "Clicking the account row sends exactly one switch action")
                 check(self.status["username"] as? String == "second" && self.notice.isEmpty &&
-                      self.status["copilotEnabled"] as? Bool == true,
+                      self.status["workbuddyEnabled"] as? Bool == true,
                       "The switch shows the confirmed account silently and preserves client preferences")
                 self.checkRemove()
             }

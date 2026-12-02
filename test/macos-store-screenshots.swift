@@ -59,7 +59,7 @@ guard subject.createWindow(show: false) else { exit(1) }
 subject.window.setFrameOrigin(NSPoint(x: NSScreen.main!.visibleFrame.minX + 80, y: NSScreen.main!.visibleFrame.minY + 100))
 let output = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KOBASHI_SCREENSHOT_OUTPUT"]!)
 subject.status = ["ready":true,"connected":true,"username":"sample-account","version":"2.2.1",
-                  "codexEnabled":true,"claudeEnabled":true,"copilotEnabled":false,
+                  "codexEnabled":true,"claudeEnabled":true,"workbuddyEnabled":false,
                   "accounts":[["username":"sample-account","selected":true]],
                   "usage":["creditsUsed":12.5,"entitlement":100]]
 Task { @MainActor in

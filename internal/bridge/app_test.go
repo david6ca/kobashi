@@ -197,7 +197,7 @@ func TestServerClientConfigurationAndRoutesAreDisabled(t *testing.T) {
 			}
 		}
 	}
-	for _, handler := range []http.HandlerFunc{reloaded.codex, reloaded.claude, reloaded.copilotApp} {
+	for _, handler := range []http.HandlerFunc{reloaded.codex, reloaded.claude, reloaded.workBuddy} {
 		result := httptest.NewRecorder()
 		handler(result, copilotRequest("GET", "/v1/models", ""))
 		if result.Code != 401 {
@@ -666,52 +666,54 @@ func TestCodexEncryptedAgentFailurePreservesRequest(t *testing.T) {
 		t.Fatal("missing or duplicated failure event", count)
 	}
 }
+func copilotRequest(method, path, body string) *http.Request {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.Header.Set("Authorization", "Bearer PROXY_MANAGED")
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	return r
+}
+
 func TestOpenAIEmptyStreamFailureIsActionableWithoutReplay(t *testing.T) {
-	for _, client := range []string{"Codex", "Copilot"} {
-		for _, withDetail := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/detail=%v", client, withDetail), func(t *testing.T) {
-				calls := 0
-				body := `{"model":"gpt-test","stream":true,"input":"hello"}`
-				a := testApp(t, func(r *http.Request) (*http.Response, error) {
-					calls++
-					data, err := io.ReadAll(r.Body)
-					if err != nil || string(data) != body {
-						t.Fatal("request changed", err)
-					}
-					stream := "event: response.failed\ndata: {\"response\":{\"id\":\"r\",\"status\":\"failed\",\"error\":null}}\n\n: ping\n\n"
-					if withDetail {
-						stream += "event: error\ndata: {\"code\":\"server_error\",\"message\":\"Original upstream failure\"}\n\n"
-					}
-					result := response(200, nil)
-					result.Header.Set("Content-Type", "text/event-stream")
-					result.Header.Set("Content-Length", "1")
-					result.Body = io.NopCloser(oneByteReader{strings.NewReader(stream)})
-					return result, nil
-				})
-				a.state = session{Token: "account", Codex: true, Copilot: true}
-				a.bearer = "valid"
-				a.expiry = float64(time.Now().Add(time.Hour).Unix())
-				a.models.sessionStarted = true
-				w := httptest.NewRecorder()
-				r := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))
-				if client == "Copilot" {
-					r.Header.Set("Authorization", "Bearer PROXY_MANAGED")
-					a.copilotApp(w, r)
-				} else {
-					a.codex(w, r)
+	for _, withDetail := range []bool{false, true} {
+		t.Run(fmt.Sprintf("Codex/detail=%v", withDetail), func(t *testing.T) {
+			calls := 0
+			body := `{"model":"gpt-test","stream":true,"input":"hello"}`
+			a := testApp(t, func(r *http.Request) (*http.Response, error) {
+				calls++
+				data, err := io.ReadAll(r.Body)
+				if err != nil || string(data) != body {
+					t.Fatal("request changed", err)
 				}
-				if calls != 1 || w.Code != 200 || w.Header().Get("Content-Length") != "" {
-					t.Fatal("request replayed or invalid stream headers", calls, w.Code)
-				}
-				message := "without an error message"
+				stream := "event: response.failed\ndata: {\"response\":{\"id\":\"r\",\"status\":\"failed\",\"error\":null}}\n\n: ping\n\n"
 				if withDetail {
-					message = "Original upstream failure"
+					stream += "event: error\ndata: {\"code\":\"server_error\",\"message\":\"Original upstream failure\"}\n\n"
 				}
-				if !strings.Contains(w.Body.String(), message) || strings.Contains(w.Body.String(), "response.completed") {
-					t.Fatal("lost error detail or false completion", w.Body.String())
-				}
+				result := response(200, nil)
+				result.Header.Set("Content-Type", "text/event-stream")
+				result.Header.Set("Content-Length", "1")
+				result.Body = io.NopCloser(oneByteReader{strings.NewReader(stream)})
+				return result, nil
 			})
-		}
+			a.state = session{Token: "account", Codex: true}
+			a.bearer = "valid"
+			a.expiry = float64(time.Now().Add(time.Hour).Unix())
+			a.models.sessionStarted = true
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))
+			a.codex(w, r)
+			if calls != 1 || w.Code != 200 || w.Header().Get("Content-Length") != "" {
+				t.Fatal("request replayed or invalid stream headers", calls, w.Code)
+			}
+			message := "without an error message"
+			if withDetail {
+				message = "Original upstream failure"
+			}
+			if !strings.Contains(w.Body.String(), message) || strings.Contains(w.Body.String(), "response.completed") {
+				t.Fatal("lost error detail or false completion", w.Body.String())
+			}
+		})
 	}
 }
 

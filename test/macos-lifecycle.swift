@@ -180,8 +180,10 @@ for (key, title, action) in [
 }
 check(subject.controls["codex"]?.frame == NSRect(x: 18, y: 109, width: 364, height: 44) &&
       subject.controls["claude"]?.frame == NSRect(x: 18, y: 153, width: 364, height: 44) &&
-      subject.controls["copilot"]?.frame == NSRect(x: 18, y: 197, width: 364, height: 44),
-      "The client rows show Codex, Claude Code, GitHub Copilot in one padded group")
+      subject.controls["workbuddy"]?.frame == NSRect(x: 18, y: 197, width: 364, height: 44) &&
+      subject.controls["antigravity"]?.frame == NSRect(x: 18, y: 241, width: 364, height: 44) &&
+      subject.controls["copilot"] == nil,
+      "The client rows show Codex, Claude Code, WorkBuddy, Google Antigravity in one padded group")
 check(subject.controls["startup"]?.frame == NSRect(x: 32, y: 118, width: 336, height: 30) &&
       subject.controls["tray"]?.frame == NSRect(x: 32, y: 166, width: 336, height: 30) &&
       subject.controls["appearance"]?.frame == NSRect(x: 188, y: 214, width: 172, height: 30),
@@ -230,13 +232,9 @@ check(subject.controls["token"] == nil && subject.controls["tokenView"] == nil &
       "Access-token sign-in is absent from the native UI")
 subject.currentView = "connected"
 subject.status = ["connected": true, "username": "example", "claudeEnabled": true, "codexEnabled": false,
-                  "copilotEnabled": true, "copilotURL": "http://127.0.0.1:18925/v1", "version": "2.1.7"]
+                  "workbuddyEnabled": true, "antigravityEnabled": false, "version": "2.1.7"]
 subject.render()
-check((subject.controls["copilot"] as? NSButton)?.accessibilityRole() == .checkBox &&
-      (subject.controls["copilot"] as? NSButton)?.accessibilityLabel() == "GitHub Copilot" &&
-      (subject.controls["copilot"] as? NSButton)?.state == .on,
-      "Copilot Bridge exposes its native checkbox name and enabled state")
-check(subject.controls["copilotCopy"] == nil, "The Copilot setup copy action is absent")
+check(subject.controls["copilot"] == nil, "GitHub Copilot client row is absent")
 check(subject.controls["usageLabel"]?.isHidden == true && subject.controls["usageValue"]?.isHidden == true,
       "Unavailable usage is hidden rather than displaying zero credits")
 for appearance in ["light", "dark"] {
@@ -255,7 +253,7 @@ for appearance in ["light", "dark"] {
           red.redComponent > red.greenComponent && red.redComponent > red.blueComponent &&
           abs(gray.redComponent - gray.greenComponent) < 0.1 && abs(gray.greenComponent - gray.blueComponent) < 0.1,
           "The \(appearance) theme preserves green, red, and neutral gray functional colors")
-    for (key, title) in [("codex", "Codex"), ("claude", "Claude Code"), ("copilot", "GitHub Copilot")] {
+    for (key, title) in [("codex", "Codex"), ("claude", "Claude Code"), ("workbuddy", "WorkBuddy"), ("antigravity", "Google Antigravity")] {
         let button = subject.controls[key] as! NativeButton
         check(button.title == title && button.accessibilityLabel() == title,
               "The \(title) row and accessible name omit Bridge")
@@ -314,8 +312,9 @@ for appearance in ["light", "dark"] {
     }
     check(subject.controls["codex"]!.frame.minY > mainGlassY &&
           subject.controls["claude"]!.frame.minY - subject.controls["codex"]!.frame.minY == 44 &&
-          subject.controls["copilot"]!.frame.minY - subject.controls["claude"]!.frame.minY == 44,
-          "Three aligned client rows have equal spacing in the glass area")
+          subject.controls["workbuddy"]!.frame.minY - subject.controls["claude"]!.frame.minY == 44 &&
+          subject.controls["antigravity"]!.frame.minY - subject.controls["workbuddy"]!.frame.minY == 44,
+          "Four aligned client rows have equal spacing in the glass area")
     let frames = subject.controls.mapValues { $0.frame }
     for source in ["notice", "error"] {
         if source == "notice" { subject.notice = "Could not save settings." }
@@ -326,7 +325,7 @@ for appearance in ["light", "dark"] {
               subject.controls["notice"]!.frame == NSRect(x: 20, y: 56, width: 360, height: 42) &&
               subject.controls["title"] == nil &&
               subject.controls["notice"]!.frame.minY >= subject.controls["disconnect"]!.frame.maxY &&
-              ["account", "claude", "codex", "copilot", "settings"].allSatisfy {
+              ["account", "claude", "codex", "workbuddy", "antigravity", "settings"].allSatisfy {
                   subject.controls[$0]!.frame == frames[$0]
               },
               "The \(appearance) \(source) uses the header without moving cards or covering header actions")
@@ -347,16 +346,16 @@ for appearance in ["light", "dark"] {
     captureWindow(subject.window, "\(appearance)-working")
     subject.busy = false
     subject.pendingBridge = nil
-    subject.status["copilotEnabled"] = false
+    subject.status["workbuddyEnabled"] = false
     subject.render()
-    let copilot = subject.controls["copilot"] as! NativeButton
-    check(copilot.state == .off && copilot.bridgeStatusText == "Paused" &&
-          copilot.accessibilityHelp() == copilot.bridgeStatusText,
-          "Paused Copilot matches Codex, including accessibility")
-    let guidance = (copilot.bridgeStatusText as NSString).size(withAttributes: [.font: copilot.bridgeStatusFont])
+    let workbuddy = subject.controls["workbuddy"] as! NativeButton
+    check(workbuddy.state == .off && workbuddy.bridgeStatusText == "Paused" &&
+          workbuddy.accessibilityHelp() == workbuddy.bridgeStatusText,
+          "Paused WorkBuddy matches Codex, including accessibility")
+    let guidance = (workbuddy.bridgeStatusText as NSString).size(withAttributes: [.font: workbuddy.bridgeStatusFont])
     check(guidance.width <= 180 && guidance.height <= 20,
-          "Copilot status fits on one line without overlapping its switch")
-    captureWindow(subject.window, "\(appearance)-copilot-paused")
+          "WorkBuddy status fits on one line without overlapping its switch")
+    captureWindow(subject.window, "\(appearance)-workbuddy-paused")
     check(subject.window.contentView!.subviews.filter { !$0.isHidden }.allSatisfy {
         subject.window.contentView!.bounds.contains($0.frame)
     }, "All visible homepage controls fit without clipping")

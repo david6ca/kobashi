@@ -57,7 +57,7 @@ application.setActivationPolicy(.prohibited)
 let subject = LocalizationCheckDelegate()
 check(subject.createWindow(show: false), "Native controls load without opening a window")
 subject.status = ["ready": true, "connected": true, "username": "sample-account", "version": "2.2.1",
-                  "codexEnabled": true, "claudeEnabled": true, "copilotEnabled": false,
+                  "codexEnabled": true, "claudeEnabled": true, "workbuddyEnabled": false,
                   "accounts": [["username": "sample-account", "selected": true]],
                   "usage": ["creditsUsed": 12.5, "entitlement": 100]]
 let originalSize = homeWindowSize
