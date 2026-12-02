@@ -101,6 +101,7 @@ type App struct {
 	copilotSessions               func() ([]copilotSelection, error)
 	copilotLocalSessions          func() ([]copilotSelection, error)
 	copilotRouting                copilotRouting
+	antigravityCC                 *antigravityCloudCodeClient
 	// shared          sharedConfig
 	// sharedServer    *http.Server
 	// sharedDiscovery *lanService

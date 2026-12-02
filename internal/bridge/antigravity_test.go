@@ -81,12 +81,37 @@ func antigravityCall(a *App, method, path string, body []byte, headers map[strin
 func TestAntigravityToggleInjectAndRestore(t *testing.T) {
 	app, home := antigravityTestApp(t, antigravityModels(), nil)
 
-	// Pre-populate unrelated keys in ~/.gemini/config/config.json to verify surgical preservation.
+	// Pre-populate a legacy Kobashi Enterprise Gateway config to verify automatic cleanup on enable,
+	// alongside unrelated user keys that must be preserved.
 	geminiPath := filepath.Join(home, ".gemini", "config", "config.json")
-	if err := writeJSON(geminiPath, object{"userSettings": object{"theme": "dark"}, "plugins": []any{"mcp-a"}}); err != nil {
+	if err := writeJSON(geminiPath, object{
+		"userSettings": object{"theme": "dark"},
+		"plugins":      []any{"mcp-a"},
+		"gateway":      object{"enabled": true, "url": app.AntigravityURL() + "/v1", "apiKey": "PROXY_MANAGED", "wireProtocol": "openai"},
+		"models":       object{"defaultModelId": "gpt-5.4@medium", "list": []any{}},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	agyPath := filepath.Join(home, ".antigravity", "settings.json")
+	if err := writeJSON(agyPath, object{
+		"gateway": object{"enabled": true, "url": app.AntigravityURL(), "apiKey": "PROXY_MANAGED", "wireProtocol": "openai"},
+		"models":  object{"defaultModelId": "gpt-5.4@medium", "list": []any{}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Pre-populate CLI settings with an unrelated user custom model.
+	cliPath := filepath.Join(home, ".gemini", "antigravity-cli", "settings.json")
+	if err := writeJSON(cliPath, object{
+		"customModelsConfig": object{
+			"customModels": []any{
+				object{"modelName": "gemini-api://http://custom.example/models/my-model", "label": "My Custom"},
+			},
+		},
+		"otherSetting": true,
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	// Enable Google Antigravity via control API.
 	res := controlCall(app, "/api/toggle-antigravity", object{})
@@ -99,46 +124,50 @@ func TestAntigravityToggleInjectAndRestore(t *testing.T) {
 		t.Fatalf("expected antigravityEnabled=true, got %#v", toggleBody)
 	}
 
-	// Verify ~/.antigravity/settings.json was created with gateway & models.
-	agyData, err := os.ReadFile(agyPath)
-	if err != nil {
-		t.Fatal("expected ~/.antigravity/settings.json to exist:", err)
+	// 1. Legacy Enterprise Gateway files must be cleaned up so Google OAuth & Remote Control work.
+	if _, err := os.Stat(agyPath); !os.IsNotExist(err) {
+		t.Fatalf("expected legacy Kobashi-only %s to be removed", agyPath)
 	}
-	var agyCfg object
-	if err := json.Unmarshal(agyData, &agyCfg); err != nil {
-		t.Fatal(err)
-	}
-	gw := obj(agyCfg["gateway"])
-	if gw["enabled"] != true || gw["url"] != app.AntigravityURL() || gw["apiKey"] != "PROXY_MANAGED" || gw["wireProtocol"] != "openai" {
-		t.Fatalf("unexpected ~/.antigravity/settings.json gateway: %#v", gw)
-	}
-	modelsCfg := obj(agyCfg["models"])
-	list, _ := modelsCfg["list"].([]any)
-	if len(list) != 6 || str(modelsCfg["defaultModelId"]) != "gpt-5.4@medium" {
-		t.Fatalf("unexpected models config: %#v", modelsCfg)
-	}
-	// Verify maxOutputTokens < maxTokens clamping on gpt-5.3-codex (where both were 200000).
-	for _, item := range list {
-		m := obj(item)
-		if strings.HasPrefix(str(m["modelId"]), "gpt-5.3-codex@") {
-			if number(m["maxOutputTokens"]) >= number(m["maxTokens"]) {
-				t.Fatalf("expected maxOutputTokens < maxTokens, got %#v", m)
-			}
-		}
-	}
-
-	// Verify ~/.gemini/config/config.json preserved userSettings & plugins and set /v1 URL.
 	gemData, err := os.ReadFile(geminiPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var gemCfg object
 	_ = json.Unmarshal(gemData, &gemCfg)
+	if _, hasGW := gemCfg["gateway"]; hasGW {
+		t.Fatalf("expected legacy gateway removed from %s: %#v", geminiPath, gemCfg)
+	}
+	if _, hasModels := gemCfg["models"]; hasModels {
+		t.Fatalf("expected legacy models removed from %s: %#v", geminiPath, gemCfg)
+	}
 	if obj(gemCfg["userSettings"])["theme"] != "dark" {
 		t.Fatalf("lost unrelated userSettings: %#v", gemCfg)
 	}
-	if obj(gemCfg["gateway"])["url"] != app.AntigravityURL()+"/v1" {
-		t.Fatalf("unexpected gemini gateway url: %#v", gemCfg["gateway"])
+
+	// 2. Desktop App 2.0 environment variables must be injected.
+	for _, key := range []string{"CLOUD_CODE_URL", "GOOGLE_GEMINI_BASE_URL", "AICODE_ENDPOINT_URL"} {
+		val, err := app.readEnvironment(key)
+		if err != nil || val == nil || *val != app.AntigravityURL() {
+			t.Fatalf("expected env %s=%q, got %v (err=%v)", key, app.AntigravityURL(), val, err)
+		}
+	}
+	if keyVal, err := app.readEnvironment("GEMINI_API_KEY"); err != nil || keyVal == nil || *keyVal != "PROXY_MANAGED" {
+		t.Fatalf("expected GEMINI_API_KEY=PROXY_MANAGED, got %v (err=%v)", keyVal, err)
+	}
+
+	// 3. CLI settings must include Kobashi custom models alongside the user's custom model.
+	cliData, err := os.ReadFile(cliPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cliCfg object
+	_ = json.Unmarshal(cliData, &cliCfg)
+	if cliCfg["otherSetting"] != true {
+		t.Fatalf("lost unrelated CLI setting: %#v", cliCfg)
+	}
+	customModels := arr(nested(cliCfg, "customModelsConfig", "customModels"))
+	if len(customModels) != 7 { // 1 user model + 6 Kobashi choices
+		t.Fatalf("expected 7 CLI custom models, got %d: %#v", len(customModels), customModels)
 	}
 
 	// Disable Google Antigravity and verify clean surgical restore.
@@ -147,25 +176,27 @@ func TestAntigravityToggleInjectAndRestore(t *testing.T) {
 		t.Fatalf("toggle disable status=%d body=%s", res2.Code, res2.Body.String())
 	}
 
-	// Newly created ~/.antigravity/settings.json should be removed.
-	if _, err := os.Stat(agyPath); !os.IsNotExist(err) {
-		t.Fatalf("expected newly created %s to be deleted on restore", agyPath)
+	// Environment variables must be restored (removed since they were unset before).
+	for _, key := range antigravityEnvKeys {
+		val, err := app.readEnvironment(key)
+		if err != nil || val != nil {
+			t.Fatalf("expected env %s restored to unset, got %v (err=%v)", key, val, err)
+		}
 	}
-	// Pre-existing ~/.gemini/config/config.json should remain without gateway/models.
-	gemData, err = os.ReadFile(geminiPath)
+
+	// CLI settings must keep the user's custom model and otherSetting, removing only Kobashi models.
+	cliData, err = os.ReadFile(cliPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	gemCfg = nil
-	_ = json.Unmarshal(gemData, &gemCfg)
-	if _, hasGW := gemCfg["gateway"]; hasGW {
-		t.Fatalf("expected gateway removed on restore: %#v", gemCfg)
+	cliCfg = nil
+	_ = json.Unmarshal(cliData, &cliCfg)
+	customModels = arr(nested(cliCfg, "customModelsConfig", "customModels"))
+	if len(customModels) != 1 || str(obj(customModels[0])["label"]) != "My Custom" {
+		t.Fatalf("expected only user custom model remaining, got %#v", customModels)
 	}
-	if _, hasModels := gemCfg["models"]; hasModels {
-		t.Fatalf("expected models removed on restore: %#v", gemCfg)
-	}
-	if obj(gemCfg["userSettings"])["theme"] != "dark" {
-		t.Fatalf("expected userSettings preserved on restore: %#v", gemCfg)
+	if cliCfg["otherSetting"] != true {
+		t.Fatalf("expected otherSetting preserved on restore: %#v", cliCfg)
 	}
 }
 
@@ -312,31 +343,20 @@ func TestAntigravityReasoningChoicesMatchConfigAndDiscovery(t *testing.T) {
 		}
 		discovered[id] = str(model["name"])
 	}
-	for _, target := range app.antigravityTargets() {
-		doc, err := app.readAntigravityConfig(target.path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		config := obj(doc.root["models"])
-		entries := arr(config["list"])
-		if len(entries) != len(list) || config["defaultModelId"] != "gpt-5.4@medium" {
-			t.Fatalf("config and discovery differ: %#v", config)
-		}
-		for _, item := range entries {
-			entry := obj(item)
-			id := str(entry["modelId"])
-			if discovered[id] == "" || discovered[id] != entry["displayName"] {
-				t.Fatalf("config choice not in discovery: %#v", entry)
-			}
-			if strings.HasPrefix(id, "gpt-5.4@") {
-				if entry["supportsImages"] != true || number(entry["maxTokens"]) != 272000 ||
-					number(entry["maxOutputTokens"]) != 128000 || entry["supportsThinking"] != true {
-					t.Fatalf("reasoning choice lost model capabilities: %#v", entry)
-				}
-			}
-			if id == "claude-sonnet-4.6" && entry["supportsThinking"] != false {
-				t.Fatalf("non-thinking model should not advertise supportsThinking: %#v", entry)
-			}
+	doc, err := app.readAntigravityConfig(app.antigravityCLISettingsPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := arr(nested(doc.root, "customModelsConfig", "customModels"))
+	if len(entries) != len(list) {
+		t.Fatalf("CLI config and discovery differ: %#v", entries)
+	}
+	prefix := app.antigravityCLICustomModelPrefix()
+	for _, item := range entries {
+		entry := obj(item)
+		id := strings.TrimPrefix(str(entry["modelName"]), prefix)
+		if discovered[id] == "" || discovered[id] != entry["label"] {
+			t.Fatalf("CLI config choice not in discovery: %#v", entry)
 		}
 	}
 	for effort, label := range map[string]string{
@@ -438,30 +458,37 @@ func TestAntigravityReasoningSelectionReachesUpstream(t *testing.T) {
 	}
 }
 
-func TestAntigravityReasoningUpgradePreservesOriginalConfig(t *testing.T) {
+func TestAntigravityLegacyJournalMigrationRestoresOriginalConfig(t *testing.T) {
 	app, _ := antigravityTestApp(t, antigravityModels(), nil)
 	target := app.antigravityTargets()[0]
 	original := object{"models": object{"list": []any{object{"modelId": "user-model"}}}, "theme": "dark"}
-	if err := writeJSON(target.path, original); err != nil {
+	managedGateway := object{"enabled": true, "url": target.url, "apiKey": "PROXY_MANAGED", "wireProtocol": "openai"}
+	managedModels := object{"defaultModelId": "gpt-5.4", "list": []any{object{"modelId": "gpt-5.4"}}}
+	if err := writeJSON(target.path, object{
+		"gateway": managedGateway,
+		"models":  managedModels,
+		"theme":   "dark",
+	}); err != nil {
 		t.Fatal(err)
 	}
-	legacy := object{"defaultModelId": "gpt-5.4", "list": []any{object{"modelId": "gpt-5.4", "supportsThinking": true}}}
-	if err := app.syncAntigravityConfig(legacy); err != nil {
+	legacyJournal := antigravityRestore{
+		Files: []antigravityFileRestore{{
+			Path:           target.path,
+			HadModels:      true,
+			OriginalModels: original["models"],
+			ManagedGateway: managedGateway,
+			ManagedModels:  managedModels,
+		}},
+	}
+	if err := writeJSON(app.path("antigravity-restore.json"), legacyJournal); err != nil {
 		t.Fatal(err)
 	}
 	if err := app.injectAntigravity(); err != nil {
 		t.Fatal(err)
 	}
 	doc, err := app.readAntigravityConfig(target.path)
-	if err != nil || len(arr(nested(doc.root, "models", "list"))) != 6 || doc.root["theme"] != "dark" {
-		t.Fatalf("managed config did not upgrade: %#v error=%v", doc.root, err)
-	}
-	if err := app.restoreAntigravity(); err != nil {
-		t.Fatal(err)
-	}
-	doc, err = app.readAntigravityConfig(target.path)
 	if err != nil || !bytes.Equal(jsonBytes(doc.root), jsonBytes(original)) {
-		t.Fatalf("upgrade lost original config: %#v error=%v", doc.root, err)
+		t.Fatalf("legacy Enterprise Gateway migration did not restore original config: %#v error=%v", doc.root, err)
 	}
 }
 
@@ -500,22 +527,15 @@ func TestAntigravityPlaceholderLimitPreservesAllFamilies(t *testing.T) {
 		makeModel("mai-code-1.1-flash", "MAI-Code-1.1-Flash", "Microsoft", "low", "medium", "high"),
 	}
 
-	app, _ := antigravityTestApp(t, models, nil)
-	cfg := app.antigravityModelsConfig(models)
-	entries := arr(cfg["list"])
-	if len(entries) != antigravityMaxModels {
-		t.Fatalf("expected exactly %d total entries within placeholder limit, got %d", antigravityMaxModels, len(entries))
-	}
-	if cfg["defaultModelId"] != "gemini-4-neon@medium" {
-		t.Fatalf("expected defaultModelId to be gemini-4-neon medium, got %#v", cfg["defaultModelId"])
+	choices := antigravityModelChoices(models)
+	if len(choices) != antigravityMaxModels {
+		t.Fatalf("expected exactly %d total entries within placeholder limit, got %d", antigravityMaxModels, len(choices))
 	}
 	var distinctOrder []string
 	seenBase := map[string]bool{}
-	seenIDs := map[string]bool{}
 	geminiLevels := 0
-	for _, item := range entries {
-		id := str(obj(item)["modelId"])
-		seenIDs[id] = true
+	for _, choice := range choices {
+		id := choice.id
 		base := id
 		if b, _, ok := strings.Cut(id, "@"); ok {
 			base = b
@@ -596,6 +616,252 @@ func TestAntigravityNormalizesToolSchemas(t *testing.T) {
 	arrProp := obj(nested(tools[3], "function", "parameters", "properties", "items_list"))
 	if str(arrProp["type"]) != "array" || obj(arrProp["items"]) == nil {
 		t.Fatalf("nested array schema not normalized: %#v", arrProp)
+	}
+}
+
+func TestAntigravityPreservesExistingGeminiAPIKey(t *testing.T) {
+	app, _ := antigravityTestApp(t, antigravityModels(), nil)
+	realKey := "AIzaSyUserRealKey12345"
+	if err := app.options.WriteEnvironment("GEMINI_API_KEY", &realKey); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.toggleAntigravity(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := app.readEnvironment("GEMINI_API_KEY")
+	if err != nil || got == nil || *got != realKey {
+		t.Fatalf("expected user GEMINI_API_KEY %q to be preserved, got %v (err=%v)", realKey, got, err)
+	}
+	if err := app.toggleAntigravity(); err != nil {
+		t.Fatal(err)
+	}
+	got, err = app.readEnvironment("GEMINI_API_KEY")
+	if err != nil || got == nil || *got != realKey {
+		t.Fatalf("expected user GEMINI_API_KEY %q still preserved after disable, got %v (err=%v)", realKey, got, err)
+	}
+}
+
+func TestAntigravityCloudCodePassthroughAndInjection(t *testing.T) {
+	var seenAuth, seenPath string
+	fakeCloudCode := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenAuth = r.Header.Get("Authorization")
+		seenPath = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, ":fetchAvailableModels"):
+			_ = json.NewEncoder(w).Encode(object{
+				"models": object{
+					"gemini-2.5-pro": object{"displayName": "Gemini 2.5 Pro", "model": "MODEL_GEMINI_25_PRO"},
+				},
+				"groupedModels": object{
+					"gemini-2.5-pro": object{"displayName": "Gemini 2.5 Pro"},
+				},
+				"agentModelSorts": []any{
+					object{"displayName": "Recommended", "groups": []any{object{"modelIds": []any{"gemini-2.5-pro"}}}},
+				},
+			})
+		case strings.HasSuffix(r.URL.Path, ":listExperiments"):
+			_ = json.NewEncoder(w).Encode(object{
+				"flags": []any{
+					object{
+						"name":        "orchestrator-model-roles",
+						"stringValue": `{"executors":["gemini-2.5-pro"]}`,
+					},
+				},
+			})
+		case strings.HasSuffix(r.URL.Path, ":fetchConfig"):
+			_ = json.NewEncoder(w).Encode(object{
+				"experimentConfig": object{
+					"experimentFlags": []any{
+						object{
+							"name":        "orchestrator-model-roles",
+							"stringValue": `{"executors":["gemini-2.5-pro"]}`,
+						},
+					},
+				},
+			})
+		default:
+			_ = json.NewEncoder(w).Encode(object{"ok": true, "path": r.URL.Path})
+		}
+	}))
+	defer fakeCloudCode.Close()
+
+	app, _ := antigravityTestApp(t, antigravityModels(), nil)
+	app.client = fakeCloudCode.Client()
+	app.state.Antigravity = true
+	app.antigravityCC = &antigravityCloudCodeClient{
+		overrideURL:    fakeCloudCode.URL,
+		aiCodeOverride: fakeCloudCode.URL,
+	}
+
+	oauthHeaders := map[string]string{
+		"Authorization": "Bearer ya29.google-oauth-token",
+		"Content-Type":  "application/json",
+	}
+
+	// 1. /v1internal:fetchAvailableModels preserves native models + OAuth header and injects Kobashi models.
+	rec := antigravityCall(app, "POST", "/v1internal:fetchAvailableModels", []byte(`{}`), oauthHeaders)
+	if rec.Code != 200 {
+		t.Fatalf("fetchAvailableModels status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if seenAuth != "Bearer ya29.google-oauth-token" || seenPath != "/v1internal:fetchAvailableModels" {
+		t.Fatalf("OAuth passthrough mismatch: auth=%q path=%q", seenAuth, seenPath)
+	}
+	var payload object
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	modelsMap := obj(payload["models"])
+	if modelsMap["gemini-2.5-pro"] == nil {
+		t.Fatalf("native Google model lost: %#v", modelsMap)
+	}
+	if len(modelsMap) != 1+6 { // 1 native + 6 Kobashi choices
+		t.Fatalf("expected 7 total models (1 native + 6 Kobashi), got %d: %#v", len(modelsMap), modelsMap)
+	}
+	// Verify first injected Kobashi entry uses MODEL_PLACEHOLDER_M334 and gemini-api:// URL.
+	foundGPT54High := false
+	for _, v := range modelsMap {
+		m := obj(v)
+		if str(m["modelUrl"]) == "gemini-api://gpt-5.4@high" {
+			foundGPT54High = true
+			if !strings.HasPrefix(str(m["model"]), "MODEL_PLACEHOLDER_M3") {
+				t.Fatalf("unexpected placeholder slot: %#v", m)
+			}
+		}
+	}
+	if !foundGPT54High {
+		t.Fatalf("expected gpt-5.4@high injected with gemini-api:// URL: %#v", modelsMap)
+	}
+	grouped := obj(payload["groupedModels"])
+	if len(grouped) != 3 || grouped["gemini-2.5-pro"] == nil || grouped["kobashi/gpt-5.4"] == nil || grouped["kobashi/gpt-5.3-codex"] == nil {
+		t.Fatalf("expected 3 groupedModels (gemini-2.5-pro, gpt-5.4, gpt-5.3-codex), got %d: %#v", len(grouped), grouped)
+	}
+
+	// 2. /v1internal:listExperiments injects Kobashi base models into orchestrator-model-roles executors.
+	rec = antigravityCall(app, "POST", "/v1internal:listExperiments", []byte(`{}`), oauthHeaders)
+	if rec.Code != 200 {
+		t.Fatalf("listExperiments status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "gpt-5.4") || !strings.Contains(rec.Body.String(), "gemini-2.5-pro") {
+		t.Fatalf("expected executors to contain both native and Kobashi models: %s", rec.Body.String())
+	}
+
+	// 3. /v1alpha:fetchConfig passes through to AICode with OAuth header and injects executors.
+	rec = antigravityCall(app, "POST", "/v1alpha:fetchConfig", []byte(`{}`), oauthHeaders)
+	if rec.Code != 200 || seenAuth != "Bearer ya29.google-oauth-token" {
+		t.Fatalf("fetchConfig failed: status=%d auth=%q body=%s", rec.Code, seenAuth, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "claude-sonnet-4.6") {
+		t.Fatalf("expected fetchConfig executors to include claude-sonnet-4.6: %s", rec.Body.String())
+	}
+
+	// 4. Healthz endpoint returns 200 without auth.
+	rec = antigravityCall(app, "GET", "/healthz", nil, nil)
+	if rec.Code != 200 {
+		t.Fatalf("expected /healthz 200, got %d", rec.Code)
+	}
+}
+
+func TestAntigravityGeminiWireProxy(t *testing.T) {
+	var seenBody object
+	app, _ := antigravityTestApp(t, antigravityModels(), func(r *http.Request) (*http.Response, error) {
+		var err error
+		seenBody, err = readObject(r.Body, 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if seenBody["stream"] == true {
+			sse := strings.Join([]string{
+				`data: {"id":"c1","choices":[{"index":0,"delta":{"reasoning_content":"step 1"}}]}`,
+				``,
+				`data: {"id":"c1","choices":[{"index":0,"delta":{"content":"hello "}}]}`,
+				``,
+				`data: {"id":"c1","choices":[{"index":0,"delta":{"content":"world"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}}`,
+				``,
+				`data: [DONE]`,
+				``,
+			}, "\n")
+			return &http.Response{
+				StatusCode: 200,
+				Header:     http.Header{"Content-Type": {"text/event-stream"}},
+				Body:       io.NopCloser(strings.NewReader(sse)),
+			}, nil
+		}
+		return response(200, object{
+			"id": "c1", "object": "chat.completion", "model": "gpt-5.4",
+			"choices": []any{object{
+				"index": 0,
+				"message": object{
+					"role":              "assistant",
+					"reasoning_content": "thinking...",
+					"content":           "done",
+					"tool_calls": []any{object{
+						"id":       "call_1",
+						"type":     "function",
+						"function": object{"name": "read_file", "arguments": `{"path":"a.go"}`},
+					}},
+				},
+				"finish_reason": "tool_calls",
+			}},
+			"usage": object{"prompt_tokens": 12, "completion_tokens": 8, "total_tokens": 20},
+		}), nil
+	})
+	app.state.Antigravity = true
+
+	// 1. GET /v1beta/models
+	rec := antigravityCall(app, "GET", "/v1beta/models", nil, nil)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "models/gpt-5.4@high") {
+		t.Fatalf("GET /v1beta/models failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 2. POST /v1beta/models/gpt-5.4@high:countTokens
+	rec = antigravityCall(app, "POST", "/v1beta/models/gpt-5.4@high:countTokens", []byte(`{"contents":[{"role":"user","parts":[{"text":"hello world"}]}]}`), nil)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "totalTokens") {
+		t.Fatalf("countTokens failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 3. POST /v1beta/models/gpt-5.4@high:generateContent
+	genReq := []byte(`{
+		"systemInstruction":{"parts":[{"text":"Be brief"}]},
+		"contents":[{"role":"user","parts":[{"text":"read a.go"}]}],
+		"tools":[{"functionDeclarations":[{"name":"read_file","description":"Read","parameters":{"type":"OBJECT","properties":{"path":{"type":"STRING"}}}}]}]
+	}`)
+	rec = antigravityCall(app, "POST", "/v1beta/models/gpt-5.4@high:generateContent", genReq, map[string]string{"Content-Type": "application/json"})
+	if rec.Code != 200 {
+		t.Fatalf("generateContent status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if seenBody["model"] != "gpt-5.4" || seenBody["reasoning_effort"] != "high" {
+		t.Fatalf("expected gpt-5.4 with reasoning_effort=high, got %#v", seenBody)
+	}
+	var genResp object
+	if err := json.Unmarshal(rec.Body.Bytes(), &genResp); err != nil {
+		t.Fatal(err)
+	}
+	parts := arr(nested(arr(genResp["candidates"])[0], "content", "parts"))
+	if len(parts) != 3 { // thought + text + functionCall
+		t.Fatalf("expected 3 Gemini parts (thought, text, functionCall), got %d: %#v", len(parts), parts)
+	}
+	if obj(parts[0])["thought"] != true || str(obj(parts[0])["text"]) != "thinking..." {
+		t.Fatalf("unexpected thought part: %#v", parts[0])
+	}
+	if str(obj(parts[1])["text"]) != "done" {
+		t.Fatalf("unexpected text part: %#v", parts[1])
+	}
+	if str(nested(parts[2], "functionCall", "name")) != "read_file" {
+		t.Fatalf("unexpected functionCall part: %#v", parts[2])
+	}
+
+	// 4. POST /v1beta/models/gpt-5.4@medium:streamGenerateContent?alt=sse
+	rec = antigravityCall(app, "POST", "/v1beta/models/gpt-5.4@medium:streamGenerateContent?alt=sse", genReq, map[string]string{"Content-Type": "application/json"})
+	if rec.Code != 200 {
+		t.Fatalf("streamGenerateContent status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if seenBody["model"] != "gpt-5.4" || seenBody["reasoning_effort"] != "medium" || seenBody["stream"] != true {
+		t.Fatalf("unexpected upstream stream request: %#v", seenBody)
+	}
+	bodyStr := rec.Body.String()
+	if !strings.Contains(bodyStr, `"thought":true`) || !strings.Contains(bodyStr, `"hello "`) || !strings.Contains(bodyStr, `"finishReason":"STOP"`) {
+		t.Fatalf("unexpected Gemini SSE output:\n%s", bodyStr)
 	}
 }
 

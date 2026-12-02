@@ -102,7 +102,7 @@ Editing files, building, and verifying logic against a copy are all fine — non
 - `18923` — Claude gateway (`~/.claude/settings.json`, Claude Desktop managed-config)
 - `18925` — Copilot app BYOK endpoint (OpenAI-compatible; provider API key `PROXY_MANAGED`)
 - `18926` — WorkBuddy Chat Completions endpoint (independent toggle; explicit model IDs `kobashi/<wire-id>`, no virtual Kobashi/Auto model)
-- `18927` — Google Antigravity Enterprise Gateway OpenAI-compatible endpoint (`~/.antigravity/settings.json` and `~/.gemini/config/config.json`, `wireProtocol: "openai"`, telemetry `POST /v1beta:*` -> `200 {}`)
+- `18927` — Google Antigravity OAuth-preserving BYOM + CloudCode/AICode passthrough & Gemini wire endpoint (`CLOUD_CODE_URL`, `GOOGLE_GEMINI_BASE_URL`, `AICODE_ENDPOINT_URL`, `GEMINI_API_KEY`, CLI `~/.gemini/antigravity-cli/settings.json`, IDE `settings.json`, plus legacy OpenAI-compatible fallback)
 
 Codex and Claude configurations are written by kobashi at startup and restored on exit. Enabling Copilot Bridge registers and verifies its dedicated provider through the running app's authenticated loopback API, independently of session selection. It selects the provider for the current local session only when idle. Only the app stores its placeholder provider credential; Kobashi never changes the app's GitHub login or environment. A port showing as busy is normal operation, not a stale process to clean up.
 

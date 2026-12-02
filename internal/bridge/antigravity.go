@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -148,8 +150,26 @@ type antigravityFileRestore struct {
 	PreviousModels  object `json:"previousModels,omitempty"`
 }
 
+const (
+	antigravityIDECloudCodeURLKey = "jetski.cloudCodeUrl"
+	antigravityIDELSEnvKey        = "codeiumDev.languageServerEnv"
+	antigravityIDEDisableOneLSKey = "codeiumDev.disableOneLS"
+	antigravityLocalAPIKey        = "PROXY_MANAGED"
+)
+
+var antigravityEnvKeys = []string{
+	"CLOUD_CODE_URL",
+	"GOOGLE_GEMINI_BASE_URL",
+	"AICODE_ENDPOINT_URL",
+	"GEMINI_API_KEY",
+}
+
 type antigravityRestore struct {
-	Files []antigravityFileRestore `json:"files,omitempty"`
+	Files       []antigravityFileRestore `json:"files,omitempty"` // Legacy Enterprise Gateway records
+	CLICreated  bool                     `json:"cliCreated,omitempty"`
+	IDEPath     string                   `json:"idePath,omitempty"`
+	IDECreated  bool                     `json:"ideCreated,omitempty"`
+	EnvInjected bool                     `json:"envInjected,omitempty"`
 }
 
 type antigravityTarget struct {
@@ -239,63 +259,6 @@ func (a *App) antigravityCatalog(ctx context.Context) ([]object, error) {
 	return models, nil
 }
 
-func (a *App) antigravityModelsConfig(models []object) object {
-	choices := antigravityModelChoices(models)
-	list := make([]any, 0, len(choices))
-	defaultID := ""
-	firstModelID := ""
-	if len(choices) > 0 {
-		firstModelID = str(choices[0].model["id"])
-	}
-	for _, choice := range choices {
-		model := choice.model
-		if defaultID == "" {
-			defaultID = choice.id
-		}
-		if firstModelID != "" && str(model["id"]) == firstModelID && choice.effort == "medium" {
-			defaultID = choice.id
-		}
-		supports := obj(nested(model, "capabilities", "supports"))
-		entry := object{
-			"modelId":          choice.id,
-			"displayName":      choice.name,
-			"supportsImages":   supports["vision"] == true,
-			"supportsThinking": choice.effort != "" || len(efforts(model)) > 0,
-		}
-		maxTokens := number(nested(model, "capabilities", "limits", "max_context_window_tokens"))
-		if maxTokens <= 0 {
-			maxTokens = number(nested(model, "capabilities", "limits", "max_prompt_tokens"))
-		}
-		maxOutput := number(nested(model, "capabilities", "limits", "max_output_tokens"))
-		if maxTokens > 0 {
-			entry["maxTokens"] = maxTokens
-		}
-		if maxOutput > 0 {
-			if maxTokens > 0 && maxOutput >= maxTokens {
-				// Antigravity rejects requests when maxOutputTokens >= maxTokens.
-				maxOutput = maxTokens / 2
-			}
-			if maxOutput > 0 {
-				entry["maxOutputTokens"] = maxOutput
-			}
-		}
-		list = append(list, entry)
-	}
-	return object{
-		"defaultModelId": defaultID,
-		"list":           list,
-	}
-}
-
-func antigravityGatewayConfig(gatewayURL string) object {
-	return object{
-		"enabled":      true,
-		"url":          gatewayURL,
-		"apiKey":       "PROXY_MANAGED",
-		"wireProtocol": "openai",
-	}
-}
-
 func antigravityMatches(current any, managed, previous object) bool {
 	if managed != nil && bytes.Equal(jsonBytes(current), jsonBytes(managed)) {
 		return true
@@ -320,6 +283,315 @@ func (a *App) antigravityJournal() (*antigravityRestore, error) {
 	return &saved, nil
 }
 
+func (a *App) antigravityCLISettingsPath() string {
+	return filepath.Join(a.options.Home, ".gemini", "antigravity-cli", "settings.json")
+}
+
+func (a *App) antigravityIDESettingsPath() string {
+	var dir string
+	switch runtime.GOOS {
+	case "windows":
+		dir = filepath.Join(a.options.Home, "AppData", "Roaming", "Antigravity IDE")
+	case "darwin":
+		dir = filepath.Join(a.options.Home, "Library", "Application Support", "Antigravity IDE")
+	default:
+		dir = filepath.Join(a.options.Home, ".config", "Antigravity IDE")
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return ""
+	}
+	return filepath.Join(dir, "User", "settings.json")
+}
+
+func (a *App) antigravityCLICustomModelPrefix() string {
+	return "gemini-api://" + a.AntigravityURL() + "/models/"
+}
+
+func (a *App) cleanupLegacyAntigravityGateway(saved *antigravityRestore) error {
+	if saved != nil && len(saved.Files) > 0 {
+		for _, record := range saved.Files {
+			doc, err := a.readAntigravityConfig(record.Path)
+			if err != nil || doc.data == nil {
+				continue
+			}
+			nextRoot := clone(doc.root)
+			changed := false
+			if currentGateway, ok := doc.root["gateway"]; ok && antigravityMatches(currentGateway, record.ManagedGateway, record.PreviousGateway) {
+				changed = true
+				if record.HadGateway {
+					nextRoot["gateway"] = record.OriginalGateway
+				} else {
+					delete(nextRoot, "gateway")
+				}
+			}
+			if currentModels, ok := doc.root["models"]; ok && antigravityMatches(currentModels, record.ManagedModels, record.PreviousModels) {
+				changed = true
+				if record.HadModels {
+					nextRoot["models"] = record.OriginalModels
+				} else {
+					delete(nextRoot, "models")
+				}
+			}
+			if changed {
+				if record.Created && len(nextRoot) == 0 {
+					if err = removeOptional(record.Path); err != nil {
+						return err
+					}
+				} else {
+					doc.root = nextRoot
+					if err = a.writeAntigravityConfig(doc); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		saved.Files = nil
+		return nil
+	}
+
+	// Also clean up any Kobashi-managed Enterprise Gateway blocks left behind without a journal.
+	for _, target := range a.antigravityTargets() {
+		doc, err := a.readAntigravityConfig(target.path)
+		if err != nil || doc.data == nil {
+			continue
+		}
+		gw := obj(doc.root["gateway"])
+		if gw == nil || str(gw["apiKey"]) != antigravityLocalAPIKey {
+			continue
+		}
+		gwURL := str(gw["url"])
+		if gwURL != a.AntigravityURL() && gwURL != a.AntigravityURL()+"/v1" {
+			continue
+		}
+		nextRoot := clone(doc.root)
+		delete(nextRoot, "gateway")
+		delete(nextRoot, "models")
+		if len(nextRoot) == 0 {
+			if err = removeOptional(target.path); err != nil {
+				return err
+			}
+		} else {
+			doc.root = nextRoot
+			if err = a.writeAntigravityConfig(doc); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (a *App) syncAntigravityCLISettings(models []object, saved *antigravityRestore) error {
+	path := a.antigravityCLISettingsPath()
+	doc, err := a.readAntigravityConfig(path)
+	if err != nil {
+		return err
+	}
+	if doc.data == nil && !saved.CLICreated {
+		saved.CLICreated = true
+	}
+
+	nextRoot := clone(doc.root)
+	cmc := obj(nextRoot["customModelsConfig"])
+	if cmc == nil {
+		cmc = object{}
+	} else {
+		cmc = clone(cmc)
+	}
+
+	prefix := a.antigravityCLICustomModelPrefix()
+	kept := make([]any, 0)
+	for _, item := range arr(cmc["customModels"]) {
+		if m := obj(item); m != nil && strings.HasPrefix(str(m["modelName"]), prefix) {
+			continue
+		}
+		kept = append(kept, item)
+	}
+	for _, choice := range antigravityModelChoices(models) {
+		kept = append(kept, object{
+			"modelName": prefix + choice.id,
+			"label":     choice.name,
+		})
+	}
+	cmc["customModels"] = kept
+	nextRoot["customModelsConfig"] = cmc
+
+	if bytes.Equal(jsonBytes(doc.root), jsonBytes(nextRoot)) {
+		return nil
+	}
+	doc.root = nextRoot
+	return a.writeAntigravityConfig(doc)
+}
+
+func (a *App) restoreAntigravityCLISettings(saved *antigravityRestore) error {
+	path := a.antigravityCLISettingsPath()
+	doc, err := a.readAntigravityConfig(path)
+	if err != nil || doc.data == nil {
+		return err
+	}
+	cmc := obj(doc.root["customModelsConfig"])
+	if cmc == nil {
+		return nil
+	}
+
+	prefix := a.antigravityCLICustomModelPrefix()
+	nextRoot := clone(doc.root)
+	nextCMC := clone(cmc)
+	kept := make([]any, 0)
+	changed := false
+	for _, item := range arr(cmc["customModels"]) {
+		if m := obj(item); m != nil && strings.HasPrefix(str(m["modelName"]), prefix) {
+			changed = true
+			continue
+		}
+		kept = append(kept, item)
+	}
+	if !changed {
+		return nil
+	}
+	if len(kept) == 0 {
+		delete(nextCMC, "customModels")
+	} else {
+		nextCMC["customModels"] = kept
+	}
+	if len(nextCMC) == 0 {
+		delete(nextRoot, "customModelsConfig")
+	} else {
+		nextRoot["customModelsConfig"] = nextCMC
+	}
+	if saved.CLICreated && len(nextRoot) == 0 {
+		return removeOptional(path)
+	}
+	doc.root = nextRoot
+	return a.writeAntigravityConfig(doc)
+}
+
+func (a *App) syncAntigravityIDESettings(saved *antigravityRestore) error {
+	path := a.antigravityIDESettingsPath()
+	if path == "" {
+		return nil
+	}
+	doc, err := a.readAntigravityConfig(path)
+	if err != nil {
+		return err
+	}
+	if saved.IDEPath == "" {
+		saved.IDEPath = path
+		saved.IDECreated = doc.data == nil
+	}
+
+	base := a.AntigravityURL()
+	nextRoot := clone(doc.root)
+	nextRoot[antigravityIDECloudCodeURLKey] = base
+	nextRoot[antigravityIDEDisableOneLSKey] = true
+
+	env := obj(nextRoot[antigravityIDELSEnvKey])
+	if env == nil {
+		env = object{}
+	} else {
+		env = clone(env)
+	}
+	if cur := str(env["GEMINI_API_KEY"]); cur == "" || cur == antigravityLocalAPIKey {
+		env["GEMINI_API_KEY"] = antigravityLocalAPIKey
+	}
+	if cur := str(env["GOOGLE_GEMINI_BASE_URL"]); cur == "" || strings.HasPrefix(cur, "http://127.0.0.1:") || strings.HasPrefix(cur, "http://localhost:") {
+		env["GOOGLE_GEMINI_BASE_URL"] = base
+	}
+	nextRoot[antigravityIDELSEnvKey] = env
+
+	if bytes.Equal(jsonBytes(doc.root), jsonBytes(nextRoot)) {
+		return nil
+	}
+	doc.root = nextRoot
+	return a.writeAntigravityConfig(doc)
+}
+
+func (a *App) restoreAntigravityIDESettings(saved *antigravityRestore) error {
+	path := saved.IDEPath
+	if path == "" {
+		path = a.antigravityIDESettingsPath()
+	}
+	if path == "" {
+		return nil
+	}
+	doc, err := a.readAntigravityConfig(path)
+	if err != nil || doc.data == nil {
+		return err
+	}
+
+	base := a.AntigravityURL()
+	nextRoot := clone(doc.root)
+	changed := false
+	if str(nextRoot[antigravityIDECloudCodeURLKey]) == base {
+		delete(nextRoot, antigravityIDECloudCodeURLKey)
+		changed = true
+		if nextRoot[antigravityIDEDisableOneLSKey] == true {
+			delete(nextRoot, antigravityIDEDisableOneLSKey)
+		}
+	}
+	if env := obj(nextRoot[antigravityIDELSEnvKey]); env != nil {
+		nextEnv := clone(env)
+		envChanged := false
+		if str(nextEnv["GEMINI_API_KEY"]) == antigravityLocalAPIKey {
+			delete(nextEnv, "GEMINI_API_KEY")
+			envChanged = true
+		}
+		if str(nextEnv["GOOGLE_GEMINI_BASE_URL"]) == base {
+			delete(nextEnv, "GOOGLE_GEMINI_BASE_URL")
+			envChanged = true
+		}
+		if envChanged {
+			changed = true
+			if len(nextEnv) == 0 {
+				delete(nextRoot, antigravityIDELSEnvKey)
+			} else {
+				nextRoot[antigravityIDELSEnvKey] = nextEnv
+			}
+		}
+	}
+	if !changed {
+		return nil
+	}
+	if saved.IDECreated && len(nextRoot) == 0 {
+		return removeOptional(path)
+	}
+	doc.root = nextRoot
+	return a.writeAntigravityConfig(doc)
+}
+
+func (a *App) syncAntigravityEnvironment(saved *antigravityRestore) error {
+	base := a.AntigravityURL()
+	desired := map[string]string{
+		"CLOUD_CODE_URL":         base,
+		"GOOGLE_GEMINI_BASE_URL": base,
+		"AICODE_ENDPOINT_URL":    base,
+	}
+	existingKey, err := a.readEnvironment("GEMINI_API_KEY")
+	if err != nil {
+		return err
+	}
+	if existingKey == nil || *existingKey == "" || *existingKey == antigravityLocalAPIKey {
+		desired["GEMINI_API_KEY"] = antigravityLocalAPIKey
+	}
+
+	toWrite := map[string]string{}
+	for key, val := range desired {
+		current, err := a.readEnvironment(key)
+		if err != nil {
+			return err
+		}
+		if current == nil || *current != val {
+			toWrite[key] = val
+		}
+	}
+	if len(toWrite) > 0 {
+		if err := a.injectEnvironment(toWrite); err != nil {
+			return err
+		}
+	}
+	saved.EnvInjected = true
+	return nil
+}
+
 func (a *App) injectAntigravity() error {
 	if err := acquireClientAccess(a.options.Home, "antigravity"); err != nil {
 		return err
@@ -328,10 +600,6 @@ func (a *App) injectAntigravity() error {
 	if err != nil {
 		return err
 	}
-	return a.syncAntigravityConfig(a.antigravityModelsConfig(models))
-}
-
-func (a *App) syncAntigravityConfig(modelsConfig object) error {
 	saved, err := a.antigravityJournal()
 	if err != nil {
 		return err
@@ -340,80 +608,22 @@ func (a *App) syncAntigravityConfig(modelsConfig object) error {
 		saved = &antigravityRestore{}
 	}
 	previousJournal := jsonBytes(saved)
-	byPath := map[string]antigravityFileRestore{}
-	for _, record := range saved.Files {
-		byPath[record.Path] = record
+
+	// Clean up any legacy Enterprise Gateway entries so Google OAuth and Remote Control stay active.
+	if err := a.cleanupLegacyAntigravityGateway(saved); err != nil {
+		return err
 	}
-
-	targets := a.antigravityTargets()
-	docs := make([]antigravityDocument, 0, len(targets))
-	changedFlags := make([]bool, 0, len(targets))
-	for _, target := range targets {
-		doc, err := a.readAntigravityConfig(target.path)
-		if err != nil {
-			return err
-		}
-		record, existed := byPath[target.path]
-		if !existed {
-			record = antigravityFileRestore{Path: target.path, Created: doc.data == nil}
-			if val, ok := doc.root["gateway"]; ok {
-				record.HadGateway = true
-				record.OriginalGateway = val
-			}
-			if val, ok := doc.root["models"]; ok {
-				record.HadModels = true
-				record.OriginalModels = val
-			}
-		}
-
-		desiredGateway := antigravityGatewayConfig(target.url)
-		nextRoot := clone(doc.root)
-
-		currentGateway, hasGateway := doc.root["gateway"]
-		if !existed || !hasGateway || antigravityMatches(currentGateway, record.ManagedGateway, record.PreviousGateway) {
-			if !bytes.Equal(jsonBytes(record.ManagedGateway), jsonBytes(desiredGateway)) {
-				record.PreviousGateway = record.ManagedGateway
-				record.ManagedGateway = desiredGateway
-			}
-			nextRoot["gateway"] = desiredGateway
-		}
-
-		currentModels, hasModels := doc.root["models"]
-		if !existed || !hasModels || antigravityMatches(currentModels, record.ManagedModels, record.PreviousModels) {
-			if !bytes.Equal(jsonBytes(record.ManagedModels), jsonBytes(modelsConfig)) {
-				record.PreviousModels = record.ManagedModels
-				record.ManagedModels = modelsConfig
-			}
-			nextRoot["models"] = modelsConfig
-		}
-
-		byPath[target.path] = record
-		changed := !bytes.Equal(jsonBytes(doc.root), jsonBytes(nextRoot))
-		doc.root = nextRoot
-		docs = append(docs, doc)
-		changedFlags = append(changedFlags, changed)
+	if err := a.syncAntigravityEnvironment(saved); err != nil {
+		return err
 	}
-
-	saved.Files = make([]antigravityFileRestore, 0, len(byPath))
-	paths := make([]string, 0, len(byPath))
-	for p := range byPath {
-		paths = append(paths, p)
+	if err := a.syncAntigravityCLISettings(models, saved); err != nil {
+		return err
 	}
-	sort.Strings(paths)
-	for _, p := range paths {
-		saved.Files = append(saved.Files, byPath[p])
+	if err := a.syncAntigravityIDESettings(saved); err != nil {
+		return err
 	}
-
 	if !bytes.Equal(previousJournal, jsonBytes(saved)) {
-		if err = writeJSON(a.path("antigravity-restore.json"), saved); err != nil {
-			return err
-		}
-	}
-	for i, doc := range docs {
-		if !changedFlags[i] {
-			continue
-		}
-		if err = a.writeAntigravityConfig(doc); err != nil {
+		if err := writeJSON(a.path("antigravity-restore.json"), saved); err != nil {
 			return err
 		}
 	}
@@ -428,44 +638,17 @@ func (a *App) restoreAntigravity() error {
 	if err = acquireClientAccess(a.options.Home, "antigravity"); err != nil {
 		return err
 	}
-	for _, record := range saved.Files {
-		doc, err := a.readAntigravityConfig(record.Path)
-		if err != nil {
-			return err
-		}
-		if doc.data == nil {
-			continue
-		}
-		nextRoot := clone(doc.root)
-		changed := false
-		if currentGateway, ok := doc.root["gateway"]; ok && antigravityMatches(currentGateway, record.ManagedGateway, record.PreviousGateway) {
-			changed = true
-			if record.HadGateway {
-				nextRoot["gateway"] = record.OriginalGateway
-			} else {
-				delete(nextRoot, "gateway")
-			}
-		}
-		if currentModels, ok := doc.root["models"]; ok && antigravityMatches(currentModels, record.ManagedModels, record.PreviousModels) {
-			changed = true
-			if record.HadModels {
-				nextRoot["models"] = record.OriginalModels
-			} else {
-				delete(nextRoot, "models")
-			}
-		}
-		if changed {
-			if record.Created && len(nextRoot) == 0 {
-				if err = removeOptional(record.Path); err != nil {
-					return err
-				}
-			} else {
-				doc.root = nextRoot
-				if err = a.writeAntigravityConfig(doc); err != nil {
-					return err
-				}
-			}
-		}
+	if err = a.cleanupLegacyAntigravityGateway(saved); err != nil {
+		return err
+	}
+	if err = a.restoreAntigravityCLISettings(saved); err != nil {
+		return err
+	}
+	if err = a.restoreAntigravityIDESettings(saved); err != nil {
+		return err
+	}
+	if err = a.restoreEnvironment(antigravityEnvKeys); err != nil {
+		return err
 	}
 	return removeOptional(a.path("antigravity-restore.json"))
 }
@@ -559,13 +742,45 @@ func (a *App) antigravity(w http.ResponseWriter, r *http.Request) {
 		respond(w, 403, object{"error": "Browser origins are not allowed"})
 		return
 	}
-	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer PROXY_MANAGED")) != 1 {
-		respond(w, 401, object{"error": "Set the Google Antigravity gateway API key to PROXY_MANAGED"})
+
+	path := r.URL.Path
+	if r.Method == http.MethodGet && path == "/healthz" {
+		respond(w, http.StatusOK, object{"status": "ok"})
 		return
 	}
-	// Acknowledge Antigravity background telemetry endpoints as required by the gateway spec.
-	if r.Method == "POST" && (strings.HasPrefix(r.URL.Path, "/v1beta:") || strings.HasPrefix(r.URL.Path, "/v1/v1beta:")) {
-		respond(w, 200, object{})
+
+	// CloudCode OAuth passthrough + BYOM model catalog / orchestrator injection.
+	if strings.HasPrefix(path, "/v1internal:") || strings.HasPrefix(path, "/v1internal/") {
+		a.handleAntigravityCloudCode(w, r)
+		return
+	}
+
+	// AICode OAuth passthrough (Desktop App 2.0 Remote Control, config, experiments).
+	if strings.HasPrefix(path, "/v1alpha:") || strings.HasPrefix(path, "/v1alpha/") ||
+		strings.HasPrefix(path, "/v1main:") || strings.HasPrefix(path, "/v1main/") {
+		a.handleAntigravityAICode(w, r)
+		return
+	}
+
+	// Telemetry / batchCreateLogs: acknowledge legacy Enterprise Gateway bearer, otherwise passthrough to AICode.
+	if r.Method == http.MethodPost && (strings.HasPrefix(path, "/v1beta:") || strings.HasPrefix(path, "/v1/v1beta:")) {
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer PROXY_MANAGED")) == 1 {
+			respond(w, http.StatusOK, object{})
+			return
+		}
+		a.handleAntigravityAICode(w, r)
+		return
+	}
+
+	// Gemini wire API for BYOM models (Desktop App 2.0, IDE, CLI).
+	if isAntigravityGeminiPath(path) {
+		a.handleAntigravityGemini(w, r)
+		return
+	}
+
+	// Legacy OpenAI-compatible endpoints.
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer PROXY_MANAGED")) != 1 {
+		respond(w, 401, object{"error": "Set the Google Antigravity gateway API key to PROXY_MANAGED"})
 		return
 	}
 	r.URL.Path = normalizeAntigravityPath(r.URL.Path)
