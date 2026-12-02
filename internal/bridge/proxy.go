@@ -15,7 +15,7 @@ import (
 func (a *App) codex(w http.ResponseWriter, r *http.Request) {
 	w, r, done := logProxyRequest(w, r, "Codex")
 	defer done()
-	a.openAI(w, r, false)
+	a.openAIFor(w, r, codexClient)
 }
 func (a *App) copilotApp(w http.ResponseWriter, r *http.Request) {
 	w, r, done := logProxyRequest(w, r, "Copilot")
@@ -28,54 +28,80 @@ func (a *App) copilotApp(w http.ResponseWriter, r *http.Request) {
 		respond(w, 401, object{"error": "Set the ModelBridge provider API key to PROXY_MANAGED"})
 		return
 	}
-	a.openAI(w, r, true)
+	a.openAIFor(w, r, copilotClient)
 }
-func (a *App) openAI(w http.ResponseWriter, r *http.Request, copilotApp bool) {
-	a.openAIFor(w, r, copilotApp, false)
+
+type inferenceClient string
+
+const (
+	codexClient     inferenceClient = "Codex"
+	copilotClient   inferenceClient = "Copilot"
+	workBuddyClient inferenceClient = "WorkBuddy"
+)
+
+// Each adapter handles both the request and its response; a native route forwards both.
+type protocolAdapter uint8
+
+const (
+	nativeProtocol protocolAdapter = iota
+	responsesViaChat
+	chatViaResponses
+)
+
+func (client inferenceClient) adapterFor(model object) protocolAdapter {
+	switch client {
+	case codexClient:
+		if chatOnly(model) {
+			return responsesViaChat
+		}
+	case workBuddyClient:
+		if !contains(stringsOf(model["supported_endpoints"]), "/chat/completions") {
+			return chatViaResponses
+		}
+	}
+	return nativeProtocol
 }
-func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, copilotApp, workbuddy bool) {
+
+func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inferenceClient) {
 	a.routes.RLock()
 	defer a.routes.RUnlock()
 	state := a.snapshot()
-	name, enabled := "Codex", state.Codex
-	// protocol := "codex"
-	if copilotApp {
-		name, enabled = "Copilot", state.Copilot
-		if workbuddy {
-			name, enabled = "WorkBuddy", state.WorkBuddy
-		}
-		// protocol = "copilot"
+	name := string(client)
+	var enabled bool
+	switch client {
+	case codexClient:
+		enabled = state.Codex
+	case copilotClient:
+		enabled = state.Copilot
+	case workBuddyClient:
+		enabled = state.WorkBuddy
+	}
+	if client != codexClient {
 		if !((r.Method == "GET" && r.URL.Path == "/v1/models") ||
 			(r.Method == "POST" && contains([]string{"/v1/responses", "/v1/responses/compact", "/v1/chat/completions"}, r.URL.Path))) {
 			respond(w, 404, object{"error": "Inference endpoint not found"})
 			return
 		}
 	}
-	/*
-		if state.RemoteURL != "" {
-			a.forwardRemote(w, r, state, protocol, enabled)
-			return
-		}
-	*/
 	if !state.active() || !enabled {
 		respond(w, 401, object{"error": name + " bridge not active"})
 		return
 	}
-	if workbuddy && !a.prepareWorkBuddyRequest(w, r, state) {
+	if client == workBuddyClient && !a.prepareWorkBuddyRequest(w, r, state) {
 		return
 	}
 	if state.LocalModel != "" {
 		a.local.proxy(w, r, state, false)
 		return
 	}
-	if !copilotApp && contains([]string{"/v1/responses", "/v1/responses/compact"}, r.URL.Path) && r.Method != http.MethodPost {
+	if client == codexClient && contains([]string{"/v1/responses", "/v1/responses/compact"}, r.URL.Path) && r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		log.Printf("request=%s client=Codex rejected reason=method_not_allowed websocket_upgrade=%t", requestLogID(r.Context()), strings.EqualFold(r.Header.Get("Upgrade"), "websocket"))
 		respond(w, http.StatusMethodNotAllowed, object{"error": object{"code": "method_not_allowed", "message": "Use POST for this endpoint; WebSocket is not supported."}})
 		return
 	}
 	if r.Method == "GET" && r.URL.Path == "/v1/models" {
-		if copilotApp {
+		if client != codexClient {
 			raw, err := a.discover(r.Context(), false)
 			if err != nil {
 				respond(w, 502, object{"error": err.Error()})
@@ -136,7 +162,7 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, copilotApp, work
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.UseNumber()
 	if r.Method == "POST" && strings.Contains(r.URL.Path, "/responses") && decoder.Decode(&requestBody) == nil && requestBody != nil && decoder.Decode(new(any)) == io.EOF {
-		if !copilotApp {
+		if client == codexClient {
 			if err := a.models.ensureSession(r.Context()); err != nil {
 				log.Printf("request=%s client=Codex capability_lookup_error=%q", requestLogID(r.Context()), diagnosticError(err))
 			}
@@ -157,19 +183,19 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, copilotApp, work
 	if !strings.HasPrefix(path, "/v1") {
 		path = "/v1" + path
 	}
-	if copilotApp && r.URL.Path == "/v1/chat/completions" {
+	if client != codexClient && r.URL.Path == "/v1/chat/completions" {
 		path = "/chat/completions"
 		if r.URL.RawQuery != "" {
 			path += "?" + r.URL.RawQuery
 		}
 	}
-	viaChat := false
-	if !copilotApp && requestBody != nil {
+	adapter := nativeProtocol
+	if client == codexClient && requestBody != nil {
 		a.models.mu.Lock()
-		viaChat = chatOnly(a.models.latest[metadata.Model].Model)
+		adapter = client.adapterFor(a.models.latest[metadata.Model].Model)
 		a.models.mu.Unlock()
 	}
-	if viaChat && r.URL.Path != "/v1/responses" {
+	if adapter == responsesViaChat && r.URL.Path != "/v1/responses" {
 		respond(w, 400, object{"error": object{"message": "This model does not support remote compaction"}})
 		return
 	}
@@ -178,7 +204,7 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, copilotApp, work
 	for attempt := 0; attempt < 4; attempt++ {
 		var response *http.Response
 		var err error
-		if viaChat {
+		if adapter == responsesViaChat {
 			response, err = a.codexChat(r.Context(), requestBody, &authRetried)
 		} else {
 			response, err = a.copilotWithRetry(r.Context(), r.Method, path, body, &authRetried)
@@ -240,7 +266,7 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, copilotApp, work
 			}
 			response.Body = io.NopCloser(bytes.NewReader(data))
 			response.Header.Set("X-Should-Retry", "false")
-			if !copilotApp {
+			if client == codexClient {
 				response.StatusCode = http.StatusBadRequest
 				response.Header.Set("X-Kobashi-Upstream-Status", "413")
 				log.Printf("request=%s client=Codex translated_error upstream_status=413 downstream_status=400 reason=request_too_large", requestLogID(r.Context()))
@@ -256,14 +282,14 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, copilotApp, work
 			if detail := parseError(errorBody); detail != nil {
 				log.Printf("request=%s client=%s upstream_failure status=%d model=%q code=%q message=%q", requestLogID(r.Context()), name, response.StatusCode, metadata.Model, str(detail["code"]), str(detail["message"]))
 			}
-			if !copilotApp {
+			if client == codexClient {
 				a.models.observe(str(requestBody["model"]), token, response.StatusCode, errorBody, nil)
 			}
 			if response.StatusCode == 400 && attempt < 3 && requestBody != nil {
 				next, rules, changed := repairRequest(requestBody, errorBody)
 				if changed {
 					log.Printf("request=%s client=%s retry reason=compatibility model=%q attempt=%d max_retries=3 rules=%v", requestLogID(r.Context()), name, str(requestBody["model"]), attempt+1, rules)
-					if !copilotApp {
+					if client == codexClient {
 						a.models.observe(str(requestBody["model"]), token, response.StatusCode, errorBody, rules)
 					}
 					requestBody = next
@@ -280,7 +306,7 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, copilotApp, work
 			_, _ = w.Write(data)
 			return
 		}
-		normalize := response.StatusCode == 200 && (copilotApp || strings.Contains(path, "/responses") || strings.Contains(path, "/chat/completions")) && strings.Contains(strings.ToLower(response.Header.Get("Content-Type")), "text/event-stream") &&
+		normalize := response.StatusCode == 200 && (client != codexClient || strings.Contains(path, "/responses") || strings.Contains(path, "/chat/completions")) && strings.Contains(strings.ToLower(response.Header.Get("Content-Type")), "text/event-stream") &&
 			(response.Header.Get("Content-Encoding") == "" || response.Header.Get("Content-Encoding") == "identity")
 		for key, values := range response.Header {
 			if strings.EqualFold(key, "Connection") || strings.EqualFold(key, "Transfer-Encoding") || (normalize && strings.EqualFold(key, "Content-Length")) {
@@ -317,7 +343,7 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, copilotApp, work
 					log.Printf("request=%s client=%s upstream_failure model=%q code=%q message=%q", requestLogID(r.Context()), name, metadata.Model, str(detail["code"]), str(detail["message"]))
 					failureLogged = true
 				}
-				if requestBody == nil || copilotApp {
+				if requestBody == nil || client != codexClient {
 					return
 				}
 				_, rules, _ := repairRequest(requestBody, event)

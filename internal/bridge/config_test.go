@@ -210,3 +210,92 @@ func TestCodexBridgeUsesOnlyCopilotAuthentication(t *testing.T) {
 		t.Fatal("provider bearer is incompatible with the bridge", requests, w.Code)
 	}
 }
+
+func TestQuotedProviderRoundTrip(t *testing.T) {
+	for _, key := range []string{`"model_provider"`, `'model_provider'`, `"model_\u0070rovider"`} {
+		t.Run(key, func(t *testing.T) {
+			original := key + " = 'prior' # user's selection\r\n"
+			unrelated := "MODEL_PROVIDER = 'case matters'\r\n\"model_catalog_json\" = 'custom.json'\r\n[mcp_servers.user]\r\ncommand = 'tool'\r\n"
+			base := "\ufeff" + original + unrelated
+			injected := injectConfig(base, 18921, "bridge.json")
+			if err := validateCodexTOML([]byte(injected)); err != nil || !managedConfig(injected) || !strings.Contains(injected, "MODEL_PROVIDER = 'case matters'") || strings.Contains(injected, "bridge.json") {
+				t.Fatal(injected, err)
+			}
+			restored := restoreConfig(injected, base, "bridge.json")
+			if err := validateCodexTOML([]byte(restored)); err != nil || !strings.HasPrefix(restored, "\ufeff"+original) || !strings.Contains(restored, "[mcp_servers.user]\r\ncommand = 'tool'") || strings.Contains(restored, "kobashi") {
+				t.Fatal(restored, err)
+			}
+		})
+	}
+}
+
+func TestClientConfigRebasesExternalSave(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	before := "model_provider = 'prior'\n"
+	external := before + "[mcp_servers.user]\ncommand = 'tool'\n"
+	if err := writeAtomic(path, []byte(before)); err != nil {
+		t.Fatal(err)
+	}
+	err := editClientConfig(path, false, func(live, backup []byte) (configEdit, error) {
+		if string(live) == before {
+			if err := writeAtomic(path, []byte(external)); err != nil {
+				return configEdit{}, err
+			}
+		}
+		return configEdit{[]byte(injectConfig(string(live), 18921, "")), true}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, err := os.ReadFile(path)
+	if err != nil || !managedConfig(string(live)) || !strings.Contains(string(live), "command = 'tool'") {
+		t.Fatal(string(live), err)
+	}
+	backup, err := os.ReadFile(path + ".bak")
+	if err != nil || string(backup) != external {
+		t.Fatal("obsolete backup", err)
+	}
+}
+
+func TestClientConfigRefusesInvalidTOML(t *testing.T) {
+	for _, input := range []string{"broken = [", "valid = 1\n"} {
+		path := filepath.Join(t.TempDir(), "config.toml")
+		if err := writeAtomic(path, []byte(input)); err != nil {
+			t.Fatal(err)
+		}
+		if err := editClientConfig(path, false, func(live, backup []byte) (configEdit, error) {
+			if string(live) == "broken = [" {
+				t.Fatal("invalid source reached patch")
+			}
+			return configEdit{[]byte("duplicate=1\nduplicate=2"), true}, nil
+		}); err == nil {
+			t.Fatal("invalid configuration accepted")
+		}
+		live, err := os.ReadFile(path)
+		if err != nil || string(live) != input {
+			t.Fatal("original changed", err)
+		}
+		if _, err := os.Stat(path + ".bak"); !os.IsNotExist(err) {
+			t.Fatal("unexpected backup", err)
+		}
+	}
+}
+
+func TestClientConfigPersistentConflictPreservesLastExternalSave(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	edits := 0
+	err := editClientConfig(path, false, func(live, backup []byte) (configEdit, error) {
+		edits++
+		return configEdit{[]byte(`{"bridge":true}`), true}, writeJSON(path, object{"clientEdit": edits})
+	})
+	if !errors.Is(err, errConfigChanged) {
+		t.Fatal(err)
+	}
+	live, _, err := readSettingsObject(path)
+	if err != nil || number(live["clientEdit"]) != float64(edits) || live["bridge"] != nil {
+		t.Fatal(live, err)
+	}
+	if _, err := os.Stat(path + ".bak"); !os.IsNotExist(err) {
+		t.Fatal("obsolete backup", err)
+	}
+}

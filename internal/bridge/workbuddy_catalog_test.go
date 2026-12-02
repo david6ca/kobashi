@@ -307,8 +307,66 @@ func TestWorkBuddyResponsesStreamingToolsAndInterruptedStreams(t *testing.T) {
 		`data: {"type":"response.failed","response":{"error":{"message":"quota failed"}}}` + "\n\n",
 	} {
 		w = httptest.NewRecorder()
-		if err := workBuddyChatStream(strings.NewReader(source), w, "modelbridge/gpt-responses"); err == nil || strings.Contains(w.Body.String(), "[DONE]") {
+		if _, err := workBuddyChatStream(strings.NewReader(source), w, "modelbridge/gpt-responses"); err == nil || strings.Contains(w.Body.String(), "[DONE]") {
 			t.Fatal("failed or truncated stream appeared successful")
 		}
+	}
+}
+
+func TestWorkBuddyFailureBeforeAndAfterOutput(t *testing.T) {
+	for _, tc := range []struct {
+		name, delta string
+		status      int
+	}{
+		{"before output", "", 502},
+		{"after text", `{"type":"response.output_text.delta","delta":"hello"}`, 200},
+		{"after tool", `{"type":"response.output_item.added","item":{"type":"function_call","call_id":"c","name":"read_file","arguments":""}}`, 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			a := workBuddyTestApp(t, func(r *http.Request) (*http.Response, error) {
+				calls++
+				stream := "data: " + `{"type":"response.created","response":{"id":"r"}}` + "\n\n"
+				if tc.delta != "" {
+					stream += "data: " + tc.delta + "\n\n"
+				}
+				stream += "data: " + `{"type":"response.failed","response":{"error":{"message":"quota exhausted"}}}` + "\n\n"
+				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(stream))}, nil
+			})
+			a.rawModels = workBuddyNamedModels()
+			a.state.WorkBuddy = true
+			w := httptest.NewRecorder()
+			a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", `{"model":"modelbridge/gpt-responses","stream":true,"messages":[]}`))
+			if calls != 1 || w.Code != tc.status || !strings.Contains(w.Body.String(), "quota exhausted") || strings.Contains(w.Body.String(), "[DONE]") {
+				t.Fatal(calls, w.Code, w.Body.String())
+			}
+			if tc.status == 502 {
+				if !json.Valid(w.Body.Bytes()) || w.Result().Header.Get("Content-Type") != "application/json" {
+					t.Fatal(w.Result().Header, w.Body.String())
+				}
+			} else if w.Result().Header.Get("Content-Type") != "text/event-stream" || !strings.Contains(w.Body.String(), "upstream_stream_interrupted") {
+				t.Fatal(w.Body.String())
+			}
+		})
+	}
+}
+
+func TestWorkBuddyPrefersChatForDualProtocolModel(t *testing.T) {
+	calls := 0
+	a := workBuddyTestApp(t, func(r *http.Request) (*http.Response, error) {
+		calls++
+		var body object
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || r.URL.Path != "/chat/completions" || body["model"] != "gpt-responses" || body["messages"] == nil {
+			t.Fatal(r.URL.Path, body, err)
+		}
+		return response(200, object{"choices": []any{object{"message": object{"content": "native chat"}}}}), nil
+	})
+	a.rawModels = workBuddyNamedModels()
+	a.rawModels[0]["supported_endpoints"] = []any{"/responses", "/chat/completions"}
+	a.state.WorkBuddy = true
+	w := httptest.NewRecorder()
+	a.workBuddy(w, copilotRequest("POST", "/v1/chat/completions", `{"model":"modelbridge/gpt-responses","messages":[]}`))
+	if calls != 1 || w.Code != 200 || !strings.Contains(w.Body.String(), "native chat") {
+		t.Fatal(calls, w.Code, w.Body.String())
 	}
 }

@@ -92,6 +92,10 @@ func removeOptional(path string) error {
 	return err
 }
 func writeAtomic(path string, data []byte) error {
+	return writeAtomicChecked(path, data, nil)
+}
+
+func writeAtomicChecked(path string, data []byte, beforeReplace func() error) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
@@ -113,6 +117,11 @@ func writeAtomic(path string, data []byte) error {
 	}
 	if err != nil {
 		return err
+	}
+	if beforeReplace != nil {
+		if err := beforeReplace(); err != nil {
+			return err
+		}
 	}
 	return replaceFile(name, path)
 }

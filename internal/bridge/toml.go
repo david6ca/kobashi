@@ -1,203 +1,87 @@
 package bridge
 
 import (
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/pelletier/go-toml/v2"
+	"github.com/pelletier/go-toml/v2/unstable"
 )
 
 type textRange struct{ start, end int }
 type tomlTable struct {
 	textRange
-	path string
+	provider string
 }
 type tomlAssignment struct {
 	textRange
-	key   string
-	table *tomlTable
+	key, value string
+	table      *tomlTable
 }
 type tomlScan struct {
 	tables      []*tomlTable
 	assignments []*tomlAssignment
 }
-type tomlState struct {
-	quote         string
-	square, curly int
-}
 
-var assignmentPattern = regexp.MustCompile(`^\s*([A-Za-z0-9_-]+)\s*=`)
-var providerPattern = regexp.MustCompile(`(?i)^\s*(?:model_providers|"model_providers"|'model_providers')\s*\.\s*(?:([A-Za-z0-9_-]+)|"([^"]+)"|'([^']+)')\s*$`)
 var localProviderPattern = regexp.MustCompile(`(?i)^https?://127\.0\.0\.1:\d+(?:/|$)`)
 
-func (s *tomlState) neutral() bool { return s.quote == "" && s.square == 0 && s.curly == 0 }
-func (s *tomlState) scan(line string) {
-	for i := 0; i < len(line); {
-		c := line[i]
-		if s.quote != "" {
-			if s.quote[0] == '"' && c == '\\' {
-				i += 2
-			} else if strings.HasPrefix(line[i:], s.quote) {
-				q := s.quote[0]
-				i += len(s.quote)
-				if len(s.quote) == 3 {
-					for i < len(line) && line[i] == q {
-						i++
-					}
-				}
-				s.quote = ""
-			} else {
-				i++
-			}
-			continue
-		}
-		if c == '#' {
-			break
-		}
-		if strings.HasPrefix(line[i:], `"""`) || strings.HasPrefix(line[i:], `'''`) {
-			s.quote = line[i : i+3]
-			i += 3
-			continue
-		}
-		switch c {
-		case '"', '\'':
-			s.quote = string(c)
-		case '[':
-			s.square++
-		case ']':
-			if s.square > 0 {
-				s.square--
-			}
-		case '{':
-			s.curly++
-		case '}':
-			if s.curly > 0 {
-				s.curly--
-			}
-		}
-		i++
-	}
-	if len(s.quote) == 1 {
-		s.quote = ""
-	}
+// Validate semantic constraints (including duplicate keys) before editing and
+// before publishing. The syntax tree below supplies offsets, not formatting.
+func validateCodexTOML(data []byte) error {
+	var doc map[string]any
+	return toml.Unmarshal([]byte(strings.TrimPrefix(string(data), "\ufeff")), &doc)
 }
-func tableHeader(line string) (string, bool) {
-	line = strings.TrimSpace(line)
-	if !strings.HasPrefix(line, "[") {
-		return "", false
-	}
-	open, close := 1, "]"
-	if strings.HasPrefix(line, "[[") {
-		open, close = 2, "]]"
-	}
-	var quote byte
-	for i := open; i < len(line); i++ {
-		if quote != 0 {
-			if quote == '"' && line[i] == '\\' {
-				i++
-				continue
-			}
-			if line[i] == quote {
-				quote = 0
-			}
-			continue
-		}
-		if line[i] == '"' || line[i] == '\'' {
-			quote = line[i]
-			continue
-		}
-		if strings.HasPrefix(line[i:], close) {
-			rest := strings.TrimSpace(line[i+len(close):])
-			if rest == "" || strings.HasPrefix(rest, "#") {
-				return line[open:i], true
-			}
-			return "", false
-		}
-	}
-	return "", false
-}
+
 func scanToml(source string) tomlScan {
-	out := tomlScan{}
-	state := tomlState{}
+	var out tomlScan
+	var parser unstable.Parser
+	parser.Reset([]byte(source))
 	var current *tomlTable
-	var active *tomlAssignment
-	for start := 0; start < len(source); {
-		end := len(source)
-		if n := strings.IndexByte(source[start:], '\n'); n >= 0 {
-			end = start + n + 1
-		}
-		line := strings.TrimRight(source[start:end], "\r\n")
-		if state.neutral() {
-			if path, ok := tableHeader(line); ok {
-				if current != nil {
-					current.end = start
-				}
-				current = &tomlTable{textRange{start, len(source)}, path}
-				out.tables = append(out.tables, current)
-				active = nil
-				start = end
-				continue
+	for parser.NextExpression() {
+		n := parser.Expression()
+		keys := n.Key()
+		keys.Next()
+		first := keys.Node()
+		start := strings.LastIndexByte(source[:first.Raw.Offset], '\n') + 1
+		key := string(first.Data)
+		if n.Kind != unstable.KeyValue {
+			if current != nil {
+				current.end = start
 			}
-			if m := assignmentPattern.FindStringSubmatch(line); m != nil {
-				active = &tomlAssignment{textRange{start, end}, strings.ToLower(m[1]), current}
-				out.assignments = append(out.assignments, active)
+			current = &tomlTable{textRange: textRange{start, len(source)}}
+			if n.Kind == unstable.Table && key == "model_providers" && keys.Next() && keys.IsLast() {
+				current.provider = string(keys.Node().Data)
 			}
+			out.tables = append(out.tables, current)
+			continue
 		}
-		state.scan(line)
-		if active != nil {
-			active.end = end
-			if state.neutral() {
-				active = nil
-			}
+		if !keys.IsLast() {
+			continue
 		}
-		start = end
+		end := int(n.Raw.Offset + n.Raw.Length)
+		if i := strings.IndexByte(source[end:], '\n'); i >= 0 {
+			end += i + 1
+		} else {
+			end = len(source)
+		}
+		a := &tomlAssignment{textRange: textRange{start, end}, key: key, table: current}
+		if n.Value().Kind == unstable.String {
+			a.value = string(n.Value().Data)
+		}
+		out.assignments = append(out.assignments, a)
 	}
 	return out
 }
-func assignmentValue(source string, a *tomlAssignment) string {
-	value := strings.TrimSpace(strings.SplitN(source[a.start:a.end], "=", 2)[1])
-	if len(value) == 0 || (value[0] != '"' && value[0] != '\'') {
-		return ""
-	}
-	for i := 1; i < len(value); i++ {
-		if value[0] == '"' && value[i] == '\\' {
-			i++
-			continue
-		}
-		if value[i] != value[0] {
-			continue
-		}
-		rest := strings.TrimSpace(value[i+1:])
-		if rest != "" && !strings.HasPrefix(rest, "#") {
-			return ""
-		}
-		if value[0] == '\'' {
-			return value[1:i]
-		}
-		var s string
-		if json.Unmarshal([]byte(value[:i+1]), &s) == nil {
-			return s
-		}
-		return ""
-	}
-	return ""
-}
-func providerName(t *tomlTable) string {
-	m := providerPattern.FindStringSubmatch(t.path)
-	if m == nil {
-		return ""
-	}
-	return strings.ToLower(m[1] + m[2] + m[3])
-}
 func kobashiProvider(s string) bool { return s == "kobashi" || s == "copilot-bridge" }
-func managedTable(source string, scan tomlScan, t *tomlTable) bool {
-	if !kobashiProvider(providerName(t)) {
+func managedTable(scan tomlScan, t *tomlTable) bool {
+	if !kobashiProvider(t.provider) {
 		return false
 	}
 	for _, a := range scan.assignments {
 		if a.table == t && a.key == "base_url" {
-			return localProviderPattern.MatchString(assignmentValue(source, a))
+			return localProviderPattern.MatchString(a.value)
 		}
 	}
 	return false
@@ -209,9 +93,9 @@ func managedConfig(source string) bool {
 		if a.table != nil || a.key != "model_provider" {
 			continue
 		}
-		name := strings.ToLower(assignmentValue(source, a))
+		name := a.value
 		for _, t := range scan.tables {
-			if name == providerName(t) && managedTable(source, scan, t) {
+			if name == t.provider && managedTable(scan, t) {
 				return true
 			}
 		}
@@ -261,13 +145,13 @@ func injectConfig(source string, port int, catalog string) string {
 			continue
 		}
 		text := strings.TrimSpace(body[a.start:a.end])
-		if a.key == "model_provider" || (a.key == "base_url" && strings.Contains(assignmentValue(body, a), "127.0.0.1")) ||
+		if a.key == "model_provider" || (a.key == "base_url" && strings.Contains(a.value, "127.0.0.1")) ||
 			text == markedDefault("model_context_window", "1000000") || text == markedDefault("model_auto_compact_token_limit", "900000") {
 			ranges = append(ranges, a.textRange)
 		}
 	}
 	for _, t := range scan.tables {
-		if kobashiProvider(providerName(t)) {
+		if kobashiProvider(t.provider) {
 			ranges = append(ranges, t.textRange)
 		}
 	}
@@ -305,8 +189,8 @@ func restoreConfig(live, backup, catalog string) string {
 	names := map[string]bool{}
 	ranges := []textRange{}
 	for _, t := range scan.tables {
-		if managedTable(body, scan, t) {
-			names[providerName(t)] = true
+		if managedTable(scan, t) {
+			names[t.provider] = true
 			ranges = append(ranges, t.textRange)
 		}
 	}
@@ -318,7 +202,7 @@ func restoreConfig(live, backup, catalog string) string {
 		if a.table != nil {
 			continue
 		}
-		if a.key == "model_provider" && names[strings.ToLower(assignmentValue(body, a))] {
+		if a.key == "model_provider" && names[a.value] {
 			ranges = append(ranges, a.textRange)
 		}
 		if v, ok := defaults[a.key]; ok && !hasRoot(savedScan, a.key) && strings.TrimSpace(body[a.start:a.end]) == markedDefault(a.key, v) {
@@ -338,11 +222,11 @@ func restoreConfig(live, backup, catalog string) string {
 	resultScan = scanToml(restored)
 	existing := map[string]bool{}
 	for _, t := range resultScan.tables {
-		existing[providerName(t)] = true
+		existing[t.provider] = true
 	}
 	blocks := []string{}
 	for _, t := range savedScan.tables {
-		if kobashiProvider(providerName(t)) && !existing[providerName(t)] {
+		if kobashiProvider(t.provider) && !existing[t.provider] {
 			blocks = append(blocks, strings.TrimRight(saved[t.start:t.end], "\r\n"))
 		}
 	}

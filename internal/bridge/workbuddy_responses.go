@@ -216,7 +216,11 @@ func (a *App) workBuddyResponses(w http.ResponseWriter, r *http.Request, chat ob
 			defer upstream.Body.Close()
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.Header().Set("Cache-Control", "no-cache")
-			if err := workBuddyChatStream(upstream.Body, w, model); err != nil && r.Context().Err() == nil {
+			if started, err := workBuddyChatStream(upstream.Body, w, model); err != nil && r.Context().Err() == nil {
+				if !started {
+					respond(w, http.StatusBadGateway, object{"error": object{"code": "upstream_failure", "message": err.Error()}})
+					return
+				}
 				_, _ = io.WriteString(w, "data: "+string(jsonBytes(object{"error": object{"code": "upstream_stream_interrupted", "message": err.Error()}}))+"\n\n")
 				_ = http.NewResponseController(w).Flush()
 			}
@@ -246,7 +250,7 @@ type workBuddyStreamCall struct {
 	announced           bool
 }
 
-func workBuddyChatStream(source io.Reader, w http.ResponseWriter, model string) error {
+func workBuddyChatStream(source io.Reader, w http.ResponseWriter, model string) (bool, error) {
 	terminal := errors.New("WorkBuddy response complete")
 	id, created := "chatcmpl-modelbridge", time.Now().Unix()
 	calls := map[int]*workBuddyStreamCall{}
@@ -298,13 +302,17 @@ func workBuddyChatStream(source io.Reader, w http.ResponseWriter, model string) 
 		return emit(object{"tool_calls": []any{entry}}, nil, nil)
 	}
 	err := readSSE(source, func(e sseEvent) error {
-		event, _ := e.data()
+		event, name := e.data()
 		if event == nil {
 			return nil
 		}
 		index := int(number(event["output_index"]))
 		item := obj(event["item"])
-		switch str(event["type"]) {
+		kind := str(event["type"])
+		if kind == "" {
+			kind = name
+		}
+		switch kind {
 		case "response.created":
 			if response := obj(event["response"]); response != nil {
 				if str(response["id"]) != "" {
@@ -313,11 +321,20 @@ func workBuddyChatStream(source io.Reader, w http.ResponseWriter, model string) 
 			}
 		case "response.output_text.delta":
 			delta := str(event["delta"])
+			if delta == "" {
+				return nil
+			}
 			texts[index] += delta
 			return emit(object{"content": delta}, nil, nil)
 		case "response.refusal.delta":
+			if str(event["delta"]) == "" {
+				return nil
+			}
 			return emit(object{"refusal": event["delta"]}, nil, nil)
 		case "response.reasoning_summary_text.delta":
+			if str(event["delta"]) == "" {
+				return nil
+			}
 			return emit(object{"reasoning_content": event["delta"]}, nil, nil)
 		case "response.output_item.added":
 			if item["type"] == "function_call" {
@@ -331,7 +348,7 @@ func workBuddyChatStream(source io.Reader, w http.ResponseWriter, model string) 
 			}
 			for _, part := range arr(item["content"]) {
 				p := obj(part)
-				if p["type"] == "output_text" && texts[index] == "" {
+				if p["type"] == "output_text" && texts[index] == "" && str(p["text"]) != "" {
 					texts[index] = str(p["text"])
 					if err := emit(object{"content": p["text"]}, nil, nil); err != nil {
 						return err
@@ -350,7 +367,7 @@ func workBuddyChatStream(source io.Reader, w http.ResponseWriter, model string) 
 				return err
 			}
 			return terminal
-		case "response.failed", "error":
+		case "response.failed", "response.cancelled", "error":
 			problem := obj(event["response"])
 			if problem == nil {
 				problem = event
@@ -364,10 +381,10 @@ func workBuddyChatStream(source io.Reader, w http.ResponseWriter, model string) 
 		return nil
 	})
 	if errors.Is(err, terminal) {
-		return nil
+		return roleSent, nil
 	}
 	if err != nil {
-		return err
+		return roleSent, err
 	}
-	return errors.New("WorkBuddy upstream stream ended before completion")
+	return roleSent, errors.New("WorkBuddy upstream stream ended before completion")
 }

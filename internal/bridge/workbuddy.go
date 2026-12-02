@@ -422,7 +422,7 @@ func (a *App) workBuddy(w http.ResponseWriter, r *http.Request) {
 		respond(w, 404, object{"error": "Inference endpoint not found"})
 		return
 	}
-	a.openAIFor(w, r, true, true)
+	a.openAIFor(w, r, workBuddyClient)
 }
 
 func (a *App) prepareWorkBuddyRequest(w http.ResponseWriter, r *http.Request, s session) bool {
@@ -464,7 +464,7 @@ func (a *App) prepareWorkBuddyRequest(w http.ResponseWriter, r *http.Request, s 
 		return false
 	}
 	body["model"] = chosen["id"]
-	if s.LocalModel == "" && !contains(stringsOf(chosen["supported_endpoints"]), "/chat/completions") {
+	if s.LocalModel == "" && workBuddyClient.adapterFor(chosen) == chatViaResponses {
 		a.workBuddyResponses(w, r, body, requested)
 		return false
 	}
