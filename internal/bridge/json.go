@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -75,6 +76,19 @@ func clone(v object) object {
 }
 func jsonBytes(v any) []byte {
 	b, _ := json.Marshal(v)
+	return b
+}
+func jsonBytesRaw(v any) []byte {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil
+	}
+	b := buf.Bytes()
+	if len(b) > 0 && b[len(b)-1] == '\n' {
+		b = b[:len(b)-1]
+	}
 	return b
 }
 func readOptional(path string) ([]byte, error) {

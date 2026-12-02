@@ -826,7 +826,7 @@ func (a *App) prepareAntigravityRequest(w http.ResponseWriter, r *http.Request, 
 		a.workBuddyResponses(w, r, body, requested)
 		return false
 	}
-	r.Body = io.NopCloser(bytes.NewReader(jsonBytes(body)))
+	r.Body = io.NopCloser(bytes.NewReader(jsonBytesRaw(body)))
 	return true
 }
 

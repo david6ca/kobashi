@@ -170,6 +170,25 @@ func writeGeminiError(w http.ResponseWriter, status int, message string) {
 	})
 }
 
+func extractProxyErrorMessage(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	var doc object
+	if json.Unmarshal([]byte(trimmed), &doc) == nil {
+		if detail := parseError(doc); detail != nil {
+			if msg := strings.TrimSpace(str(detail["message"])); msg != "" {
+				return msg
+			}
+		}
+		if msg := strings.TrimSpace(str(doc["error"])); msg != "" {
+			return msg
+		}
+	}
+	return trimmed
+}
+
 func (a *App) handleAntigravityGemini(w http.ResponseWriter, r *http.Request) {
 	state := a.snapshot()
 	if !state.active() || !state.Antigravity {
@@ -216,9 +235,13 @@ func (a *App) handleAntigravityGemini(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rawBody, err := io.ReadAll(io.LimitReader(r.Body, 32<<20))
+	rawBody, err := io.ReadAll(io.LimitReader(r.Body, 256<<20+1))
 	if err != nil {
 		writeGeminiError(w, http.StatusBadRequest, "failed to read request body")
+		return
+	}
+	if len(rawBody) > 256<<20 {
+		writeGeminiError(w, http.StatusRequestEntityTooLarge, "Request exceeds 256 MiB")
 		return
 	}
 
@@ -238,7 +261,7 @@ func (a *App) handleAntigravityGemini(w http.ResponseWriter, r *http.Request) {
 		(isStream && strings.Contains(r.Header.Get("Accept"), "text/event-stream"))
 
 	openAIBody := geminiRequestToOpenAI(&gReq, requestedModel, isStream)
-	syntheticReq := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(jsonBytes(openAIBody))).WithContext(r.Context())
+	syntheticReq := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(jsonBytesRaw(openAIBody))).WithContext(r.Context())
 	syntheticReq.Header.Set("Content-Type", "application/json")
 	if isStream {
 		syntheticReq.Header.Set("Accept", "text/event-stream")
@@ -248,7 +271,7 @@ func (a *App) handleAntigravityGemini(w http.ResponseWriter, r *http.Request) {
 		rec := httptest.NewRecorder()
 		a.openAIFor(rec, syntheticReq, antigravityClient)
 		if rec.Code >= 400 {
-			writeGeminiError(w, rec.Code, strings.TrimSpace(rec.Body.String()))
+			writeGeminiError(w, rec.Code, extractProxyErrorMessage(rec.Body.String()))
 			return
 		}
 		var oResp openAIChatResponse
@@ -280,7 +303,7 @@ func (a *App) handleAntigravityGemini(w http.ResponseWriter, r *http.Request) {
 	if status >= 400 {
 		errMsg := <-errBodyCh
 		_ = pr.Close()
-		writeGeminiError(w, status, strings.TrimSpace(errMsg))
+		writeGeminiError(w, status, extractProxyErrorMessage(errMsg))
 		return
 	}
 	defer pr.Close()

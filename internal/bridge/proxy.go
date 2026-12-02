@@ -164,24 +164,46 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 		log.Printf("request=%s model=%q stream=%t", requestLogID(r.Context()), metadata.Model, metadata.Stream)
 	}
 	token := ""
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	decoder.UseNumber()
-	if r.Method == "POST" && strings.Contains(r.URL.Path, "/responses") && decoder.Decode(&requestBody) == nil && requestBody != nil && decoder.Decode(new(any)) == io.EOF {
-		if client == codexClient {
-			if err := a.models.ensureSession(r.Context()); err != nil {
-				log.Printf("request=%s client=Codex capability_lookup_error=%q", requestLogID(r.Context()), diagnosticError(err))
+	isResponsesPath := strings.Contains(r.URL.Path, "/responses")
+	isChatPath := strings.Contains(r.URL.Path, "/chat/completions")
+	if r.Method == "POST" && (isResponsesPath || isChatPath) {
+		decoder := json.NewDecoder(bytes.NewReader(body))
+		decoder.UseNumber()
+		if decoder.Decode(&requestBody) == nil && requestBody != nil && decoder.Decode(new(any)) == io.EOF {
+			if isResponsesPath && client == codexClient {
+				if err := a.models.ensureSession(r.Context()); err != nil {
+					log.Printf("request=%s client=Codex capability_lookup_error=%q", requestLogID(r.Context()), diagnosticError(err))
+				}
+				rules, t := a.models.requestRules(str(requestBody["model"]))
+				token = t
+				if normalized, changed := applyConstraints(requestBody, rules); changed {
+					requestBody = normalized
+					body = jsonBytes(normalized)
+				}
 			}
-			rules, t := a.models.requestRules(str(requestBody["model"]))
-			token = t
-			if normalized, changed := applyConstraints(requestBody, rules); changed {
-				requestBody = normalized
-				body = jsonBytes(normalized)
+			if changed := a.pngPayloads.optimize(requestBody); changed > 0 {
+				before := len(body)
+				var candidate []byte
+				if isChatPath {
+					candidate = jsonBytesRaw(requestBody)
+				} else {
+					candidate = jsonBytes(requestBody)
+				}
+				if len(candidate) > 0 && len(candidate) < before {
+					body = candidate
+					log.Printf("request=%s client=%s lossless_png images=%d request_bytes=%d upstream_request_bytes=%d saved_bytes=%d", requestLogID(r.Context()), name, changed, before, len(body), before-len(body))
+				}
 			}
-		}
-		if changed := a.pngPayloads.optimize(requestBody); changed > 0 {
-			before := len(body)
-			body = jsonBytes(requestBody)
-			log.Printf("request=%s client=%s lossless_png images=%d request_bytes=%d upstream_request_bytes=%d saved_bytes=%d", requestLogID(r.Context()), name, changed, before, len(body), before-len(body))
+			if isChatPath && len(body) > chatCompletionsPayloadBudget {
+				before := len(body)
+				next, images, maxDim, quality := fitChatCompletionsPayload(requestBody, body, chatCompletionsPayloadBudget)
+				if images > 0 && len(next) < before {
+					body = next
+					log.Printf("request=%s client=%s image_compress images=%d max_dim=%d quality=%d request_bytes=%d upstream_request_bytes=%d saved_bytes=%d", requestLogID(r.Context()), name, images, maxDim, quality, before, len(body), before-len(body))
+				}
+			}
+		} else {
+			requestBody = nil
 		}
 	}
 	path := r.URL.RequestURI()
@@ -206,7 +228,9 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 	}
 	authRetried := false
 	historyRetried := false
-	for attempt := 0; attempt < 4; attempt++ {
+	compatRetries := 0
+	tooLargeStage := 0
+	for attempt := 0; attempt < 6; attempt++ {
 		var response *http.Response
 		var err error
 		if adapter == responsesViaChat {
@@ -241,13 +265,30 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 				respond(w, 502, object{"error": e.Error()})
 				return
 			}
+			if isChatPath && requestBody != nil && attempt < 5 {
+				if next, strategy, items, nextStage, ok := shrinkChatCompletionsFor413(requestBody, body, tooLargeStage); ok {
+					before := len(body)
+					tooLargeStage = nextStage
+					body = next
+					log.Printf("request=%s client=%s retry reason=request_too_large strategy=%s items=%d before_bytes=%d after_bytes=%d", requestLogID(r.Context()), name, strategy, items, before, len(body))
+					continue
+				}
+			}
 			var errorBody object
 			_ = json.Unmarshal(data, &errorBody)
 			detail := clone(parseError(errorBody))
 			if detail == nil {
 				detail = object{"message": str(errorBody["error"])}
 			}
-			log.Printf("request=%s client=%s upstream_failure status=413 model=%q request_bytes=%d upstream_request_bytes=%d code=%q message=%q", requestLogID(r.Context()), name, metadata.Model, requestBytes, len(body), str(detail["code"]), str(detail["message"]))
+			logMsg := str(detail["message"])
+			if logMsg == "" && len(data) > 0 {
+				snippet := data
+				if len(snippet) > 200 {
+					snippet = snippet[:200]
+				}
+				logMsg = strings.TrimSpace(string(snippet))
+			}
+			log.Printf("request=%s client=%s upstream_failure status=413 model=%q request_bytes=%d upstream_request_bytes=%d code=%q message=%q", requestLogID(r.Context()), name, metadata.Model, requestBytes, len(body), str(detail["code"]), logMsg)
 			// Codex retries HTTP 413 even with X-Should-Retry: false, but treats
 			// HTTP 400 as a terminal request error. Keep the original status in
 			// diagnostics and headers; do not teach model rules or replay the body.
@@ -290,10 +331,11 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 			if client == codexClient {
 				a.models.observe(str(requestBody["model"]), token, response.StatusCode, errorBody, nil)
 			}
-			if response.StatusCode == 400 && attempt < 3 && requestBody != nil {
+			if response.StatusCode == 400 && compatRetries < 3 && requestBody != nil {
 				next, rules, changed := repairRequest(requestBody, errorBody)
 				if changed {
-					log.Printf("request=%s client=%s retry reason=compatibility model=%q attempt=%d max_retries=3 rules=%v", requestLogID(r.Context()), name, str(requestBody["model"]), attempt+1, rules)
+					compatRetries++
+					log.Printf("request=%s client=%s retry reason=compatibility model=%q attempt=%d max_retries=3 rules=%v", requestLogID(r.Context()), name, str(requestBody["model"]), compatRetries, rules)
 					if client == codexClient {
 						a.models.observe(str(requestBody["model"]), token, response.StatusCode, errorBody, rules)
 					}

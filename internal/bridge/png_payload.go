@@ -97,13 +97,26 @@ func (c *pngPayloadOptimizer) optimize(request object) int {
 	content := func(parts []any) {
 		for _, part := range parts {
 			image := obj(part)
-			if image["type"] != "input_image" {
-				continue
-			}
-			original := str(image["image_url"])
-			if next := c.imageURL(original); next != original {
-				image["image_url"] = next
-				changed++
+			switch str(image["type"]) {
+			case "input_image":
+				original := str(image["image_url"])
+				if next := c.imageURL(original); next != original {
+					image["image_url"] = next
+					changed++
+				}
+			case "image_url":
+				if urlObj := obj(image["image_url"]); urlObj != nil {
+					original := str(urlObj["url"])
+					if next := c.imageURL(original); next != original {
+						urlObj["url"] = next
+						changed++
+					}
+				} else if original := str(image["image_url"]); original != "" {
+					if next := c.imageURL(original); next != original {
+						image["image_url"] = next
+						changed++
+					}
+				}
 			}
 		}
 	}
@@ -118,6 +131,12 @@ func (c *pngPayloadOptimizer) optimize(request object) int {
 			}
 		case "function_call_output", "custom_tool_call_output":
 			content(arr(entry["output"]))
+		}
+	}
+	for _, item := range arr(request["messages"]) {
+		entry := obj(item)
+		if entry != nil {
+			content(arr(entry["content"]))
 		}
 	}
 	return changed
