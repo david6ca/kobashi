@@ -164,6 +164,9 @@ func (a *App) restoreCopilot() error {
 		return err
 	}
 	if len(sessions) == 0 {
+		if err := a.removeCopilotCLIProviders(); err != nil {
+			log.Printf("Copilot CLI providers.json cleanup skipped: %v", err)
+		}
 		return nil
 	}
 	saved, err := a.copilotRestoreSelections()
@@ -230,6 +233,9 @@ func (a *App) restoreCopilot() error {
 	}
 	if len(remaining) != 0 {
 		return errors.New("Copilot Bridge remains enabled; some sessions still use ModelBridge")
+	}
+	if err := a.removeCopilotCLIProviders(); err != nil {
+		log.Printf("Copilot CLI providers.json cleanup skipped: %v", err)
 	}
 	return nil
 }
@@ -506,6 +512,9 @@ func (a *App) configureCopilot(selected copilotSelection, selectionErr error, cu
 	control, err := connectCopilotControl(ctx, a.options.Home)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) || errors.Is(err, errCopilotNotRunning) {
+			if cliErr := a.syncCopilotCLIProvidersCached(); cliErr != nil {
+				log.Printf("Copilot CLI providers.json sync skipped: %v", cliErr)
+			}
 			return "Copilot is enabled and will connect when the app starts.", nil
 		}
 		return rollback(err)
@@ -539,6 +548,9 @@ func (a *App) configureCopilot(selected copilotSelection, selectionErr error, cu
 	models, err := a.discover(ctx, false)
 	if err != nil {
 		return rollback(err)
+	}
+	if cliErr := a.syncCopilotCLIProvidersWithModels(models); cliErr != nil {
+		log.Printf("Copilot CLI providers.json sync skipped: %v", cliErr)
 	}
 	selectedModel := copilotWireModel(selected.ProviderID, selected.Model)
 	model, wire, err := copilotSetupModel(models, selectedModel)

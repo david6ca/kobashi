@@ -114,13 +114,13 @@ func TestAntigravityToggleInjectAndRestore(t *testing.T) {
 	}
 	modelsCfg := obj(agyCfg["models"])
 	list, _ := modelsCfg["list"].([]any)
-	if len(list) != 6 || str(modelsCfg["defaultModelId"]) != "modelbridge/gpt-5.4/reasoning/medium" {
+	if len(list) != 6 || str(modelsCfg["defaultModelId"]) != "gpt-5.4@medium" {
 		t.Fatalf("unexpected models config: %#v", modelsCfg)
 	}
 	// Verify maxOutputTokens < maxTokens clamping on gpt-5.3-codex (where both were 200000).
 	for _, item := range list {
 		m := obj(item)
-		if strings.HasPrefix(str(m["modelId"]), "modelbridge/gpt-5.3-codex/reasoning/") {
+		if strings.HasPrefix(str(m["modelId"]), "gpt-5.3-codex@") {
 			if number(m["maxOutputTokens"]) >= number(m["maxTokens"]) {
 				t.Fatalf("expected maxOutputTokens < maxTokens, got %#v", m)
 			}
@@ -319,7 +319,7 @@ func TestAntigravityReasoningChoicesMatchConfigAndDiscovery(t *testing.T) {
 		}
 		config := obj(doc.root["models"])
 		entries := arr(config["list"])
-		if len(entries) != len(list) || config["defaultModelId"] != "modelbridge/gpt-5.4/reasoning/medium" {
+		if len(entries) != len(list) || config["defaultModelId"] != "gpt-5.4@medium" {
 			t.Fatalf("config and discovery differ: %#v", config)
 		}
 		for _, item := range entries {
@@ -328,7 +328,7 @@ func TestAntigravityReasoningChoicesMatchConfigAndDiscovery(t *testing.T) {
 			if discovered[id] == "" || discovered[id] != entry["displayName"] {
 				t.Fatalf("config choice not in discovery: %#v", entry)
 			}
-			if strings.HasPrefix(id, "modelbridge/gpt-5.4/reasoning/") {
+			if strings.HasPrefix(id, "gpt-5.4@") {
 				if entry["supportsImages"] != true || number(entry["maxTokens"]) != 272000 ||
 					number(entry["maxOutputTokens"]) != 128000 || entry["supportsThinking"] != true {
 					t.Fatalf("reasoning choice lost model capabilities: %#v", entry)
@@ -342,11 +342,11 @@ func TestAntigravityReasoningChoicesMatchConfigAndDiscovery(t *testing.T) {
 	for effort, label := range map[string]string{
 		"low": "Low", "medium": "Medium", "high": "High", "xhigh": "XHigh", "max": "Max",
 	} {
-		if discovered["modelbridge/gpt-5.4/reasoning/"+effort] != "GPT-5.4 ("+label+")" {
+		if discovered["gpt-5.4@"+effort] != "GPT-5.4 ("+label+")" {
 			t.Fatalf("missing labeled reasoning choice %q", effort)
 		}
 	}
-	for _, omitted := range []string{"gpt-5.4", "modelbridge/gpt-5.4/reasoning/none", "modelbridge/gpt-5.4/reasoning/minimal"} {
+	for _, omitted := range []string{"gpt-5.4", "gpt-5.4@none", "gpt-5.4@minimal"} {
 		if _, exists := discovered[omitted]; exists {
 			t.Fatalf("ungroupable choice %q should be omitted", omitted)
 		}
@@ -390,18 +390,32 @@ func TestAntigravityReasoningSelectionReachesUpstream(t *testing.T) {
 				app.state.Antigravity = true
 				auth := map[string]string{"Authorization": "Bearer PROXY_MANAGED"}
 				for _, effort := range []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"} {
-					body := object{"model": "modelbridge/gpt-5.4/reasoning/" + effort, "stream": stream,
-						"reasoning_effort": "low", "messages": []any{object{"role": "user", "content": "hi"}}}
-					rec := antigravityCall(app, "POST", "/v1/chat/completions", jsonBytes(body), auth)
-					if rec.Code != 200 || !strings.Contains(rec.Body.String(), "pong") {
-						t.Fatalf("effort %q: status=%d body=%s", effort, rec.Code, rec.Body.String())
-					}
-					got := str(seen["reasoning_effort"])
-					if endpoint == "/responses" {
-						got = str(nested(seen, "reasoning", "effort"))
-					}
-					if seen["model"] != "gpt-5.4" || got != effort || seen["stream"] != stream {
-						t.Fatalf("selected model or effort changed: %#v", seen)
+					for _, modelID := range []string{"gpt-5.4@" + effort, "gpt-5.4%40" + effort, "modelbridge/gpt-5.4/reasoning/" + effort} {
+						body := object{
+							"model": modelID, "stream": stream, "reasoning_effort": "low",
+							"generationConfig": object{"thinkingConfig": object{"thinkingBudget": 1024, "includeThoughts": true}},
+							"thinking":         object{"type": "enabled", "budget_tokens": 2048},
+							"messages":         []any{object{"role": "user", "content": "hi"}},
+						}
+						rec := antigravityCall(app, "POST", "/v1/chat/completions", jsonBytes(body), auth)
+						if rec.Code != 200 || !strings.Contains(rec.Body.String(), "pong") {
+							t.Fatalf("model %q effort %q: status=%d body=%s", modelID, effort, rec.Code, rec.Body.String())
+						}
+						got := str(seen["reasoning_effort"])
+						if endpoint == "/responses" {
+							got = str(nested(seen, "reasoning", "effort"))
+						}
+						if seen["model"] != "gpt-5.4" || got != effort || seen["stream"] != stream {
+							t.Fatalf("selected model or effort changed for %q: %#v", modelID, seen)
+						}
+						if endpoint == "/chat/completions" {
+							if nested(seen, "generationConfig", "thinkingConfig", "thinkingBudget") != nil {
+								t.Fatalf("expected thinkingBudget stripped, got %#v", seen["generationConfig"])
+							}
+							if nested(seen, "thinking", "budget_tokens") != nil {
+								t.Fatalf("expected thinking.budget_tokens stripped, got %#v", seen["thinking"])
+							}
+						}
 					}
 				}
 				for _, id := range []string{"gpt-5.4", "modelbridge/gpt-5.4"} {
@@ -413,7 +427,7 @@ func TestAntigravityReasoningSelectionReachesUpstream(t *testing.T) {
 					}
 				}
 				seen = nil
-				for _, id := range []string{"modelbridge/gpt-5.4/reasoning/ultra", "modelbridge/missing/reasoning/high"} {
+				for _, id := range []string{"gpt-5.4@ultra", "missing@high", "modelbridge/gpt-5.4/reasoning/ultra"} {
 					rec := antigravityCall(app, "POST", "/chat/completions", jsonBytes(object{"model": id}), auth)
 					if rec.Code != 400 || seen != nil || !strings.Contains(rec.Body.String(), "unavailable") {
 						t.Fatalf("unsupported selection was not rejected: status=%d upstream=%#v", rec.Code, seen)
@@ -492,7 +506,7 @@ func TestAntigravityPlaceholderLimitPreservesAllFamilies(t *testing.T) {
 	if len(entries) != antigravityMaxModels {
 		t.Fatalf("expected exactly %d total entries within placeholder limit, got %d", antigravityMaxModels, len(entries))
 	}
-	if cfg["defaultModelId"] != "modelbridge/gemini-4-neon/reasoning/medium" {
+	if cfg["defaultModelId"] != "gemini-4-neon@medium" {
 		t.Fatalf("expected defaultModelId to be gemini-4-neon medium, got %#v", cfg["defaultModelId"])
 	}
 	var distinctOrder []string
@@ -503,16 +517,14 @@ func TestAntigravityPlaceholderLimitPreservesAllFamilies(t *testing.T) {
 		id := str(obj(item)["modelId"])
 		seenIDs[id] = true
 		base := id
-		if rest, ok := strings.CutPrefix(id, workBuddyModelPrefix); ok {
-			if b, _, ok := strings.Cut(rest, "/reasoning/"); ok {
-				base = b
-			}
+		if b, _, ok := strings.Cut(id, "@"); ok {
+			base = b
 		}
 		if !seenBase[base] {
 			seenBase[base] = true
 			distinctOrder = append(distinctOrder, base)
 		}
-		if strings.HasPrefix(id, "modelbridge/gemini-4-neon/reasoning/") {
+		if strings.HasPrefix(id, "gemini-4-neon@") {
 			geminiLevels++
 		}
 	}
@@ -550,7 +562,7 @@ func TestAntigravityNormalizesToolSchemas(t *testing.T) {
 	app.state.Antigravity = true
 	auth := map[string]string{"Authorization": "Bearer PROXY_MANAGED"}
 	payload := object{
-		"model":    "modelbridge/gpt-5.4/reasoning/medium",
+		"model":    "gpt-5.4@medium",
 		"messages": []any{object{"role": "user", "content": "hi"}},
 		"tools": []any{
 			object{"type": "function", "function": object{"name": "empty_params", "parameters": object{}}},

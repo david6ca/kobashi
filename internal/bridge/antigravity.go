@@ -122,7 +122,7 @@ func antigravityModelChoices(models []object) []antigravityModelChoice {
 		if slots >= 2 {
 			for _, effort := range antigravitySelectEfforts(supported, slots) {
 				choices = append(choices, antigravityModelChoice{
-					id:     workBuddyModelPrefix + id + "/reasoning/" + effort,
+					id:     id + "@" + effort,
 					name:   name + " (" + antigravityThinkingLabels[effort] + ")",
 					model:  model,
 					effort: effort,
@@ -596,27 +596,7 @@ func (a *App) prepareAntigravityRequest(w http.ResponseWriter, r *http.Request, 
 		return false
 	}
 	requested := str(body["model"])
-	lookup := strings.TrimPrefix(requested, workBuddyModelPrefix)
-	var chosen object
-	effort := ""
-	for _, model := range models {
-		if str(model["id"]) == lookup {
-			chosen = model
-			break
-		}
-	}
-	if chosen == nil {
-		if rest, ok := strings.CutPrefix(requested, workBuddyModelPrefix); ok {
-			if base, level, ok := strings.Cut(rest, "/reasoning/"); ok {
-				for _, model := range models {
-					if str(model["id"]) == base && contains(efforts(model), level) {
-						chosen, effort = model, level
-						break
-					}
-				}
-			}
-		}
-	}
+	chosen, effort := resolveAntigravityModel(models, requested)
 	if chosen == nil {
 		respond(w, 400, object{"error": "This Google Antigravity model is unavailable for the selected ModelBridge account; choose a current model"})
 		return false
@@ -624,6 +604,7 @@ func (a *App) prepareAntigravityRequest(w http.ResponseWriter, r *http.Request, 
 	body["model"] = chosen["id"]
 	if effort != "" {
 		body["reasoning_effort"] = effort
+		stripAntigravityThinkingBudget(body)
 	}
 	normalizeAntigravityToolSchemas(body)
 	if s.LocalModel == "" && !contains(stringsOf(chosen["supported_endpoints"]), "/chat/completions") {
@@ -632,6 +613,43 @@ func (a *App) prepareAntigravityRequest(w http.ResponseWriter, r *http.Request, 
 	}
 	r.Body = io.NopCloser(bytes.NewReader(jsonBytes(body)))
 	return true
+}
+
+func resolveAntigravityModel(models []object, requested string) (object, string) {
+	lookup := strings.TrimPrefix(requested, workBuddyModelPrefix)
+	for _, model := range models {
+		if str(model["id"]) == lookup {
+			return model, ""
+		}
+	}
+	normalized := strings.ReplaceAll(lookup, "%40", "@")
+	if idx := strings.LastIndexByte(normalized, '@'); idx > 0 {
+		base, level := normalized[:idx], normalized[idx+1:]
+		for _, model := range models {
+			if str(model["id"]) == base && contains(efforts(model), level) {
+				return model, level
+			}
+		}
+	}
+	if rest, ok := strings.CutPrefix(requested, workBuddyModelPrefix); ok {
+		if base, level, ok := strings.Cut(rest, "/reasoning/"); ok {
+			for _, model := range models {
+				if str(model["id"]) == base && contains(efforts(model), level) {
+					return model, level
+				}
+			}
+		}
+	}
+	return nil, ""
+}
+
+func stripAntigravityThinkingBudget(body object) {
+	if tc := obj(nested(body, "generationConfig", "thinkingConfig")); tc != nil {
+		delete(tc, "thinkingBudget")
+	}
+	if thinking := obj(body["thinking"]); thinking != nil {
+		delete(thinking, "budget_tokens")
+	}
 }
 
 func normalizeAntigravityToolSchemas(body object) {

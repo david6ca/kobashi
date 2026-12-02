@@ -581,6 +581,13 @@ func (a *App) copilotWithRetry(ctx context.Context, method, path string, body []
 			if json.Unmarshal(body, &flags) == nil && flags.Stream {
 				h.Set("Accept", "text/event-stream")
 			}
+			if method == http.MethodPost {
+				initiator, interactionType := classifyCopilotRequest(path, body)
+				h.Set("X-Initiator", initiator)
+				if interactionType != "" {
+					h.Set("X-Interaction-Type", interactionType)
+				}
+			}
 		}
 		response, err := a.request(ctx, method, "https://api.githubcopilot.com"+path, body, h)
 		if err != nil {
