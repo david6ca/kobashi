@@ -653,6 +653,7 @@ func stripAntigravityThinkingBudget(body object) {
 }
 
 func normalizeAntigravityToolSchemas(body object) {
+	gemini := isGeminiModel(str(body["model"]))
 	for _, item := range arr(body["tools"]) {
 		tool := obj(item)
 		if tool == nil {
@@ -670,6 +671,9 @@ func normalizeAntigravityToolSchemas(body object) {
 			params["type"] = "object"
 		}
 		normalizeAntigravitySchema(params, true)
+		if gemini {
+			dropNonStringEnums(params)
+		}
 	}
 }
 

@@ -84,6 +84,7 @@ type App struct {
 	language                      string
 	models                        *modelRegistry
 	pngPayloads                   pngPayloadOptimizer
+	chatSignatures                chatSignatureStore
 	client                        *http.Client
 	ctx                           context.Context
 	cancel                        context.CancelFunc

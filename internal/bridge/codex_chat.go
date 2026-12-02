@@ -26,6 +26,10 @@ func chatName(ns, name string) string {
 	return "mb_" + digest([]string{ns, name})[:32]
 }
 func chatMessages(body object) (object, chatToolNames, localCustomTools, error) {
+	return chatMessagesWithSignatures(body, nil)
+}
+
+func chatMessagesWithSignatures(body object, signatures *chatSignatureStore) (object, chatToolNames, localCustomTools, error) {
 	b := clone(body)
 	// Additional tools from the client are ordinary tool declarations on this wire.
 	for _, raw := range arr(b["input"]) {
@@ -93,17 +97,46 @@ func chatMessages(body object) (object, chatToolNames, localCustomTools, error) 
 	for _, raw := range arr(b["input"]) {
 		x := obj(raw)
 		switch str(x["type"]) {
-		case "additional_tools", "reasoning":
+		case "additional_tools", "reasoning", "compaction":
 			continue
 		case "function_call":
 			if pending == nil {
 				pending = object{"role": "assistant", "tool_calls": []any{}}
 				msgs = append(msgs, pending)
 			}
-			pending["tool_calls"] = append(arr(pending["tool_calls"]), object{"id": x["call_id"], "type": "function", "function": object{"name": chatName(str(x["namespace"]), str(x["name"])), "arguments": x["arguments"]}})
+			callID := str(x["call_id"])
+			tc := object{"id": x["call_id"], "type": "function", "function": object{"name": chatName(str(x["namespace"]), str(x["name"])), "arguments": x["arguments"]}}
+			if extra := obj(x["extra_content"]); len(extra) > 0 {
+				tc["extra_content"] = clone(extra)
+			} else if cached := signatures.get(callID); len(cached) > 0 {
+				tc["extra_content"] = cached
+			}
+			pending["tool_calls"] = append(arr(pending["tool_calls"]), tc)
 			continue
-		case "function_call_output":
+		case "tool_search_call":
+			callID := str(x["call_id"])
+			if callID == "" {
+				continue
+			}
+			if pending == nil {
+				pending = object{"role": "assistant", "tool_calls": []any{}}
+				msgs = append(msgs, pending)
+			}
+			args := x["arguments"]
+			if _, ok := args.(string); !ok {
+				args = string(jsonBytes(args))
+			}
+			tc := object{"id": callID, "type": "function", "function": object{"name": "tool_search", "arguments": args}}
+			if cached := signatures.get(callID); len(cached) > 0 {
+				tc["extra_content"] = cached
+			}
+			pending["tool_calls"] = append(arr(pending["tool_calls"]), tc)
+			continue
+		case "function_call_output", "tool_search_output":
 			v := x["output"]
+			if v == nil {
+				v = x["tools"]
+			}
 			if _, ok := v.(string); !ok {
 				v = string(jsonBytes(v))
 			}
@@ -127,6 +160,9 @@ func chatMessages(body object) (object, chatToolNames, localCustomTools, error) 
 					case "input_text", "output_text", "text":
 						text.WriteString(str(p["text"]))
 						items = append(items, object{"type": "text", "text": p["text"]})
+					case "refusal":
+						text.WriteString(str(p["refusal"]))
+						items = append(items, object{"type": "text", "text": p["refusal"]})
 					case "input_image":
 						onlyText = false
 						items = append(items, object{"type": "image_url", "image_url": object{"url": p["image_url"]}})
@@ -147,12 +183,14 @@ func chatMessages(body object) (object, chatToolNames, localCustomTools, error) 
 		pending = nil
 	}
 	out["messages"] = msgs
+	normalizeChatToolSchemas(out)
+	fillGeminiThoughtSignatureFallback(out)
 	return out, names, custom, nil
 }
 
 // Reuse the same adapter for discovery probes and real inference.
 func (a *App) codexChat(ctx context.Context, b object, retried *bool) (*http.Response, error) {
-	request, names, custom, err := chatMessages(b)
+	request, names, custom, err := chatMessagesWithSignatures(b, &a.chatSignatures)
 	if err != nil {
 		return &http.Response{StatusCode: 400, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(string(jsonBytes(object{"error": object{"message": err.Error(), "code": "invalid_request"}}))))}, nil
 	}
@@ -175,18 +213,23 @@ func (a *App) codexChat(ctx context.Context, b object, retried *bool) (*http.Res
 	}
 	go func() {
 		defer src.Close()
-		_, err := chatEvents(src, wr, str(b["model"]), names, custom, stream)
+		_, err := chatEventsWithSignatures(src, wr, str(b["model"]), names, custom, stream, &a.chatSignatures)
 		wr.CloseWithError(err)
 	}()
 	return res, nil
 }
 
 type chatCall struct {
-	id, name string
-	args     strings.Builder
+	id, name     string
+	args         strings.Builder
+	extraContent object
 }
 
 func chatEvents(src io.Reader, w io.Writer, model string, names chatToolNames, custom localCustomTools, stream bool) (object, error) {
+	return chatEventsWithSignatures(src, w, model, names, custom, stream, nil)
+}
+
+func chatEventsWithSignatures(src io.Reader, w io.Writer, model string, names chatToolNames, custom localCustomTools, stream bool, signatures *chatSignatureStore) (object, error) {
 	id := "resp_" + rand.Text()
 	seq := 0
 	finish := ""
@@ -250,6 +293,9 @@ func chatEvents(src io.Reader, w io.Writer, model string, names chatToolNames, c
 				if s := str(t["id"]); s != "" {
 					call.id = s
 				}
+				if extra := obj(t["extra_content"]); len(extra) > 0 {
+					call.extraContent = clone(extra)
+				}
 				call.name += str(nested(t, "function", "name"))
 				call.args.WriteString(str(nested(t, "function", "arguments")))
 			}
@@ -289,6 +335,9 @@ func chatEvents(src io.Reader, w io.Writer, model string, names chatToolNames, c
 		}
 		if c.id == "" || c.name == "" {
 			return nil, errors.New("incomplete chat tool call")
+		}
+		if len(c.extraContent) > 0 {
+			signatures.record(c.id, c.extraContent)
 		}
 		key, ok := names[c.name]
 		if !ok {
