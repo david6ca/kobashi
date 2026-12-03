@@ -94,18 +94,26 @@ func chatMessagesWithSignatures(body object, signatures *chatSignatureStore) (ob
 		msgs = append(msgs, object{"role": "user", "content": s})
 	}
 	var pending object
+	seenCallIDs := map[string]bool{}
 	for _, raw := range arr(b["input"]) {
 		x := obj(raw)
 		switch str(x["type"]) {
 		case "additional_tools", "reasoning", "compaction":
 			continue
 		case "function_call":
+			callID := str(x["call_id"])
+			if callID == "" {
+				callID = str(x["id"])
+			}
+			if callID == "" {
+				continue
+			}
 			if pending == nil {
 				pending = object{"role": "assistant", "tool_calls": []any{}}
 				msgs = append(msgs, pending)
 			}
-			callID := str(x["call_id"])
-			tc := object{"id": x["call_id"], "type": "function", "function": object{"name": chatName(str(x["namespace"]), str(x["name"])), "arguments": x["arguments"]}}
+			seenCallIDs[callID] = true
+			tc := object{"id": callID, "type": "function", "function": object{"name": chatName(str(x["namespace"]), str(x["name"])), "arguments": x["arguments"]}}
 			if extra := obj(x["extra_content"]); len(extra) > 0 {
 				tc["extra_content"] = clone(extra)
 			} else if cached := signatures.get(callID); len(cached) > 0 {
@@ -122,6 +130,7 @@ func chatMessagesWithSignatures(body object, signatures *chatSignatureStore) (ob
 				pending = object{"role": "assistant", "tool_calls": []any{}}
 				msgs = append(msgs, pending)
 			}
+			seenCallIDs[callID] = true
 			args := x["arguments"]
 			if _, ok := args.(string); !ok {
 				args = string(jsonBytes(args))
@@ -137,10 +146,30 @@ func chatMessagesWithSignatures(body object, signatures *chatSignatureStore) (ob
 			if v == nil {
 				v = x["tools"]
 			}
-			if _, ok := v.(string); !ok {
-				v = string(jsonBytes(v))
+			var text string
+			if s, ok := v.(string); ok {
+				text = s
+			} else {
+				text = string(jsonBytes(v))
 			}
-			msgs = append(msgs, object{"role": "tool", "tool_call_id": x["call_id"], "content": v})
+			callID := str(x["call_id"])
+			if callID != "" && seenCallIDs[callID] {
+				msgs = append(msgs, object{"role": "tool", "tool_call_id": callID, "content": text})
+			} else {
+				label := str(x["name"])
+				if ns := str(x["namespace"]); ns != "" {
+					if label != "" {
+						label = ns + "/" + label
+					} else {
+						label = ns
+					}
+				}
+				content := text
+				if label != "" {
+					content = fmt.Sprintf("[%s]\n%s", label, text)
+				}
+				msgs = append(msgs, object{"role": "user", "content": content})
+			}
 		case "message", "":
 			role := str(x["role"])
 			if role == "developer" {

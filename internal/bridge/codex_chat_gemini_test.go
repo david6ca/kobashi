@@ -196,3 +196,45 @@ func TestCodexChatHandlesCompactionToolSearchAndRefusal(t *testing.T) {
 		t.Fatalf("unexpected message roles: %#v", msgs)
 	}
 }
+
+func TestCodexChatConvertsUnmatchedToolOutputsWithoutCallID(t *testing.T) {
+	body := object{
+		"model": "gemini-4-neon",
+		"input": []any{
+			object{"type": "message", "role": "user", "content": "check page"},
+			object{
+				"type":      "function_call_output",
+				"id":        "fco_1",
+				"name":      "codex_apps_open_page",
+				"namespace": "agent",
+				"output":    "page content",
+			},
+			object{
+				"type":   "tool_search_output",
+				"output": "search result without call_id",
+			},
+			object{"type": "function_call", "call_id": "call_1", "name": "exec", "arguments": `{"cmd":"ls"}`},
+			object{"type": "function_call_output", "call_id": "call_1", "output": "ok"},
+		},
+	}
+	chatReq, _, _, err := chatMessages(body)
+	if err != nil {
+		t.Fatalf("chatMessages failed: %v", err)
+	}
+	msgs := arr(chatReq["messages"])
+	if len(msgs) != 5 {
+		t.Fatalf("expected 5 messages, got %d: %#v", len(msgs), msgs)
+	}
+	if str(obj(msgs[1])["role"]) != "user" || str(obj(msgs[1])["content"]) != "[agent/codex_apps_open_page]\npage content" {
+		t.Fatalf("expected synthetic function_call_output converted to user message, got %#v", msgs[1])
+	}
+	if str(obj(msgs[2])["role"]) != "user" || str(obj(msgs[2])["content"]) != "search result without call_id" {
+		t.Fatalf("expected unmatched tool_search_output converted to user message, got %#v", msgs[2])
+	}
+	if str(obj(msgs[3])["role"]) != "assistant" {
+		t.Fatalf("expected assistant tool call at index 3, got %#v", msgs[3])
+	}
+	if str(obj(msgs[4])["role"]) != "tool" || str(obj(msgs[4])["tool_call_id"]) != "call_1" {
+		t.Fatalf("expected matched tool output preserved at index 4, got %#v", msgs[4])
+	}
+}
