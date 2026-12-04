@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -97,6 +98,9 @@ func (a *App) handleAntigravityCloudCode(w http.ResponseWriter, r *http.Request)
 					injectAntigravityOrchestratorRolesIntoExperiments(doc, models)
 				}
 			})
+			return
+		case "/v1internal:generateContent", "/v1internal:streamGenerateContent":
+			a.proxyAntigravityCloudCodeGenerate(w, r, upstreams, r.URL.Path == "/v1internal:streamGenerateContent")
 			return
 		}
 	}
@@ -191,6 +195,10 @@ func (a *App) proxyAntigravityUpstreamPassthrough(w http.ResponseWriter, r *http
 		a.antigravityCloudCode().setPreferred(usedUpstream)
 	}
 
+	writeAntigravityUpstreamResponse(w, resp)
+}
+
+func writeAntigravityUpstreamResponse(w http.ResponseWriter, resp *http.Response) {
 	copyAntigravityResponseHeaders(w.Header(), resp.Header, false)
 	w.WriteHeader(resp.StatusCode)
 
@@ -210,6 +218,142 @@ func (a *App) proxyAntigravityUpstreamPassthrough(w http.ResponseWriter, r *http
 			return
 		}
 	}
+}
+
+type cloudCodeGenerateEnvelope struct {
+	Model   string        `json:"model"`
+	Request geminiRequest `json:"request"`
+}
+
+func (a *App) proxyAntigravityCloudCodeGenerate(w http.ResponseWriter, r *http.Request, upstreams []string, isStream bool) {
+	reqBody, err := io.ReadAll(io.LimitReader(r.Body, 32<<20))
+	if err != nil {
+		respond(w, http.StatusBadRequest, object{"error": "failed to read request"})
+		return
+	}
+	resp, usedUpstream, err := a.doAntigravityUpstreamRequest(r, upstreams, reqBody, true)
+	if err != nil {
+		respond(w, http.StatusBadGateway, object{"error": "upstream error: " + err.Error()})
+		return
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 400 {
+		a.antigravityCloudCode().setPreferred(usedUpstream)
+		writeAntigravityUpstreamResponse(w, resp)
+		return
+	}
+
+	if resp.StatusCode == http.StatusTooManyRequests && a.tryAntigravityCloudCode429Fallback(w, r, reqBody, isStream) {
+		return
+	}
+
+	writeAntigravityUpstreamResponse(w, resp)
+}
+
+func (a *App) tryAntigravityCloudCode429Fallback(w http.ResponseWriter, r *http.Request, reqBody []byte, isStream bool) bool {
+	state := a.snapshot()
+	if !state.active() || !state.Antigravity {
+		return false
+	}
+
+	var env cloudCodeGenerateEnvelope
+	if err := json.Unmarshal(reqBody, &env); err != nil || len(env.Request.Contents) == 0 {
+		return false
+	}
+
+	// Do not hijack Google Search grounding / search_web calls; Copilot cannot provide Google Search grounding metadata.
+	if cloudCodeRequestUsesGoogleSearch(reqBody) {
+		return false
+	}
+
+	models, err := a.antigravityCatalog(r.Context())
+	if err != nil || len(models) == 0 {
+		return false
+	}
+
+	fallbackModel := selectAntigravityCloudCodeFallbackModel(models, env.Model)
+	if fallbackModel == "" {
+		return false
+	}
+
+	wantSSE := strings.EqualFold(r.URL.Query().Get("alt"), "sse") ||
+		(isStream && strings.Contains(r.Header.Get("Accept"), "text/event-stream"))
+
+	log.Printf("request=%s client=Antigravity cloudcode_429_fallback requested=%q fallback=%q stream=%t",
+		requestLogID(r.Context()), env.Model, fallbackModel, isStream)
+
+	a.serveAntigravityGeminiRequest(w, r, &env.Request, fallbackModel, isStream, wantSSE, true)
+	return true
+}
+
+func cloudCodeRequestUsesGoogleSearch(reqBody []byte) bool {
+	var raw map[string]any
+	if err := json.Unmarshal(reqBody, &raw); err != nil {
+		return false
+	}
+	reqObj := obj(raw["request"])
+	if reqObj == nil {
+		return false
+	}
+	for _, item := range arr(reqObj["tools"]) {
+		tool := obj(item)
+		if tool == nil {
+			continue
+		}
+		if tool["googleSearch"] != nil || tool["google_search"] != nil || tool["googleSearchRetrieval"] != nil || tool["google_search_retrieval"] != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func selectAntigravityCloudCodeFallbackModel(models []object, requested string) string {
+	if len(models) == 0 {
+		return ""
+	}
+	lower := strings.ToLower(strings.TrimSpace(requested))
+	wantFlash := strings.Contains(lower, "flash") || strings.Contains(lower, "lite") || strings.Contains(lower, "mini")
+
+	var bestFlash, bestGemini, bestFast, firstID string
+	for _, m := range antigravityOrderModels(models) {
+		id := str(m["id"])
+		if id == "" {
+			continue
+		}
+		if firstID == "" {
+			firstID = id
+		}
+		lid := strings.ToLower(id)
+		if strings.Contains(lid, "gemini") {
+			if bestGemini == "" {
+				bestGemini = id
+			}
+			if (strings.Contains(lid, "flash") || strings.Contains(lid, "mini") || strings.Contains(lid, "lite")) && bestFlash == "" {
+				bestFlash = id
+			}
+		}
+		if (strings.Contains(lid, "flash") || strings.Contains(lid, "mini") || strings.Contains(lid, "haiku")) && bestFast == "" {
+			bestFast = id
+		}
+	}
+
+	if wantFlash {
+		if bestFlash != "" {
+			return bestFlash
+		}
+		if bestGemini != "" {
+			return bestGemini
+		}
+		if bestFast != "" {
+			return bestFast
+		}
+		return firstID
+	}
+	if bestGemini != "" {
+		return bestGemini
+	}
+	return firstID
 }
 
 func (a *App) doAntigravityUpstreamRequest(r *http.Request, upstreams []string, body []byte, preserveEncoding bool) (*http.Response, string, error) {

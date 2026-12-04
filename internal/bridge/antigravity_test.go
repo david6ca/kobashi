@@ -865,3 +865,100 @@ func TestAntigravityGeminiWireProxy(t *testing.T) {
 	}
 }
 
+func TestAntigravityCloudCode429FallbackToCopilot(t *testing.T) {
+	fakeCloudCode := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error":{"code":429,"message":"Individual quota reached.","status":"RESOURCE_EXHAUSTED"}}`))
+	}))
+	defer fakeCloudCode.Close()
+
+	models := append(antigravityModels(), object{
+		"id":                  "gemini-4-neon",
+		"name":                "Gemini 4 Neon",
+		"supported_endpoints": []any{"/chat/completions"},
+		"policy":              object{"state": "enabled"},
+		"capabilities": object{
+			"type":     "chat",
+			"supports": object{"tool_calls": true, "streaming": true, "vision": true},
+			"limits":   object{"max_context_window_tokens": 200000, "max_output_tokens": 65536},
+		},
+	})
+
+	var seenCopilotBodies []object
+	app, _ := antigravityTestApp(t, models, func(r *http.Request) (*http.Response, error) {
+		if strings.HasPrefix(r.URL.String(), fakeCloudCode.URL) {
+			return fakeCloudCode.Client().Transport.RoundTrip(r)
+		}
+		body, err := readObject(r.Body, 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seenCopilotBodies = append(seenCopilotBodies, body)
+		if body["stream"] == true {
+			sse := strings.Join([]string{
+				`data: {"id":"cc1","choices":[{"index":0,"delta":{"content":"fallback stream ok"},"finish_reason":"stop"}]}`,
+				``,
+				`data: [DONE]`,
+				``,
+			}, "\n")
+			return &http.Response{
+				StatusCode: 200,
+				Header:     http.Header{"Content-Type": {"text/event-stream"}},
+				Body:       io.NopCloser(strings.NewReader(sse)),
+			}, nil
+		}
+		return response(200, object{
+			"id": "cc2", "object": "chat.completion", "model": str(body["model"]),
+			"choices": []any{object{
+				"index":         0,
+				"message":       object{"role": "assistant", "content": "fallback unary ok"},
+				"finish_reason": "stop",
+			}},
+		}), nil
+	})
+	app.state.Antigravity = true
+	app.antigravityCC = &antigravityCloudCodeClient{
+		overrideURL:    fakeCloudCode.URL,
+		aiCodeOverride: fakeCloudCode.URL,
+	}
+
+	headers := map[string]string{
+		"Authorization": "Bearer ya29.google-oauth-token",
+		"Content-Type":  "application/json",
+	}
+
+	// 1. Streaming /v1internal:streamGenerateContent?alt=sse falls back to Copilot and wraps chunks in {"response": ...}.
+	streamReq := []byte(`{"model":"gemini-2.5-flash","request":{"contents":[{"role":"user","parts":[{"text":"open page"}]}]}}`)
+	rec := antigravityCall(app, "POST", "/v1internal:streamGenerateContent?alt=sse", streamReq, headers)
+	if rec.Code != 200 {
+		t.Fatalf("expected 200 from 429 fallback stream, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"response":{`) || !strings.Contains(rec.Body.String(), "fallback stream ok") {
+		t.Fatalf("expected CloudCode-wrapped SSE fallback response, got:\n%s", rec.Body.String())
+	}
+	if len(seenCopilotBodies) != 1 || str(seenCopilotBodies[0]["model"]) != "gemini-4-neon" {
+		t.Fatalf("expected fallback to prefer gemini-4-neon, got %#v", seenCopilotBodies)
+	}
+
+	// 2. Unary /v1internal:generateContent falls back to Copilot and wraps JSON in {"response": ...}.
+	rec = antigravityCall(app, "POST", "/v1internal:generateContent", streamReq, headers)
+	if rec.Code != 200 {
+		t.Fatalf("expected 200 from 429 fallback unary, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var unaryDoc object
+	if err := json.Unmarshal(rec.Body.Bytes(), &unaryDoc); err != nil {
+		t.Fatal(err)
+	}
+	if obj(unaryDoc["response"]) == nil || !strings.Contains(rec.Body.String(), "fallback unary ok") {
+		t.Fatalf("expected CloudCode-wrapped unary fallback response, got: %s", rec.Body.String())
+	}
+
+	// 3. Google Search grounding requests do NOT fall back to Copilot; they return the upstream 429.
+	searchReq := []byte(`{"model":"gemini-2.5-flash","request":{"contents":[{"role":"user","parts":[{"text":"search"}]}],"tools":[{"googleSearch":{}}]}}`)
+	rec = antigravityCall(app, "POST", "/v1internal:generateContent", searchReq, headers)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 passthrough for googleSearch grounding request, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+

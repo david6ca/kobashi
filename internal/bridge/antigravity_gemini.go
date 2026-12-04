@@ -260,11 +260,22 @@ func (a *App) handleAntigravityGemini(w http.ResponseWriter, r *http.Request) {
 	wantSSE := strings.EqualFold(r.URL.Query().Get("alt"), "sse") ||
 		(isStream && strings.Contains(r.Header.Get("Accept"), "text/event-stream"))
 
-	openAIBody := geminiRequestToOpenAI(&gReq, requestedModel, isStream)
+	a.serveAntigravityGeminiRequest(w, r, &gReq, requestedModel, isStream, wantSSE, false)
+}
+
+func (a *App) serveAntigravityGeminiRequest(w http.ResponseWriter, r *http.Request, gReq *geminiRequest, requestedModel string, isStream, wantSSE, wrapCloudCode bool) {
+	openAIBody := geminiRequestToOpenAI(gReq, requestedModel, isStream)
 	syntheticReq := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(jsonBytesRaw(openAIBody))).WithContext(r.Context())
 	syntheticReq.Header.Set("Content-Type", "application/json")
 	if isStream {
 		syntheticReq.Header.Set("Accept", "text/event-stream")
+	}
+
+	wrapResp := func(resp *geminiResponse) any {
+		if wrapCloudCode {
+			return object{"response": resp}
+		}
+		return resp
 	}
 
 	if !isStream {
@@ -279,7 +290,7 @@ func (a *App) handleAntigravityGemini(w http.ResponseWriter, r *http.Request) {
 			writeGeminiError(w, http.StatusBadGateway, "failed to decode upstream response: "+err.Error())
 			return
 		}
-		respond(w, http.StatusOK, openAIUnaryToGemini(&oResp, requestedModel))
+		respond(w, http.StatusOK, wrapResp(openAIUnaryToGemini(&oResp, requestedModel)))
 		return
 	}
 
@@ -324,7 +335,7 @@ func (a *App) handleAntigravityGemini(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_ = streamOpenAIToGemini(pr, requestedModel, func(chunk *geminiResponse) error {
-		b, err := json.Marshal(chunk)
+		b, err := json.Marshal(wrapResp(chunk))
 		if err != nil {
 			return err
 		}
