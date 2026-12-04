@@ -16,18 +16,35 @@ final class StoreCaptureDelegate: AppDelegate {
     NSApp.activate(ignoringOtherApps: true)
     subject.window.displayIfNeeded()
     try await Task.sleep(nanoseconds: 250_000_000)
-    let raw = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KOBASHI_SCREENSHOT_RAWDIR"]!).appendingPathComponent("native-" + code + "-" + name + ".png")
-    try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-    let request = output.appendingPathComponent(".capture-request.json")
-    let data = try JSONSerialization.data(withJSONObject: ["windowID":subject.window.windowNumber,"path":raw.path,"visible":subject.window.isVisible,"screenCaptureAccess":CGPreflightScreenCaptureAccess()])
-    try data.write(to: request, options: .atomic)
-    let deadline = Date().addingTimeInterval(30)
-    while !FileManager.default.fileExists(atPath: raw.path) && Date() < deadline {
-        try await Task.sleep(nanoseconds: 100_000_000)
+    var captured: CGImage?
+    if CGPreflightScreenCaptureAccess() {
+        let raw = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KOBASHI_SCREENSHOT_RAWDIR"]!).appendingPathComponent("native-" + code + "-" + name + ".png")
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let request = output.appendingPathComponent(".capture-request.json")
+        let data = try JSONSerialization.data(withJSONObject: ["windowID":subject.window.windowNumber,"path":raw.path,"visible":subject.window.isVisible,"screenCaptureAccess":true])
+        try data.write(to: request, options: .atomic)
+        let deadline = Date().addingTimeInterval(30)
+        while !FileManager.default.fileExists(atPath: raw.path) && Date() < deadline {
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        if let rawData = try? Data(contentsOf: raw), let bitmap = NSBitmapImageRep(data: rawData) {
+            captured = bitmap.cgImage
+        }
+        try? FileManager.default.removeItem(at: raw)
     }
-    let bitmap = NSBitmapImageRep(data: try Data(contentsOf: raw))!
-    let captured = bitmap.cgImage!
-    defer { try? FileManager.default.removeItem(at: raw) }
+    if captured == nil {
+        let rootView = subject.window.contentView?.superview ?? subject.window.contentView!
+        rootView.layoutSubtreeIfNeeded()
+        let bounds = rootView.bounds
+        let scale = subject.window.backingScaleFactor > 0 ? subject.window.backingScaleFactor : 2.0
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * scale), pixelsHigh: Int(bounds.height * scale),
+                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        rep.size = bounds.size
+        rootView.cacheDisplay(in: bounds, to: rep)
+        captured = rep.cgImage
+    }
+    guard let captured else { throw NSError(domain: "StoreCapture", code: 3) }
     let native = NSImage(cgImage: captured, size: NSSize(width: captured.width, height: captured.height))
     let canvas = CGContext(data: nil, width: 2560, height: 1600, bitsPerComponent: 8, bytesPerRow: 0,
                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
@@ -58,8 +75,8 @@ let subject = StoreCaptureDelegate()
 guard subject.createWindow(show: false) else { exit(1) }
 subject.window.setFrameOrigin(NSPoint(x: NSScreen.main!.visibleFrame.minX + 80, y: NSScreen.main!.visibleFrame.minY + 100))
 let output = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KOBASHI_SCREENSHOT_OUTPUT"]!)
-subject.status = ["ready":true,"connected":true,"username":"sample-account","version":"2.2.1",
-                  "codexEnabled":true,"claudeEnabled":true,"workbuddyEnabled":false,
+subject.status = ["ready":true,"connected":true,"username":"sample-account","version":"1.1",
+                  "codexEnabled":true,"claudeEnabled":true,"workbuddyEnabled":false,"antigravityEnabled":true,
                   "accounts":[["username":"sample-account","selected":true]],
                   "usage":["creditsUsed":12.5,"entitlement":100]]
 Task { @MainActor in

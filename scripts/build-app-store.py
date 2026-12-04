@@ -40,6 +40,6 @@ subprocess.run(['/usr/bin/codesign','--verify','--deep','--strict',str(app)],che
 subprocess.run([str(app/'Contents/MacOS/Kobashi'),'--store-self-test'],check=True,timeout=120)
 commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
 dirty=bool(subprocess.check_output(['git','status','--porcelain'],cwd=root,text=True).strip())
-receipt={'productName':'Kobashi','bundleId':'com.pomegram.kobashi','version':version,'build':a.build,'sourceCommit':commit,'sourceDirty':dirty,'appSandbox':True,'runtimeBundled':False,'uploaded':False,'mainInstalledAppReplaced':False,'screenshotsUpdated':False,'archive':str(archive)}
+receipt={'productName':'Kobashi','bundleId':'com.pomegram.modelbridge','version':version,'build':a.build,'sourceCommit':commit,'sourceDirty':dirty,'appSandbox':True,'runtimeBundled':False,'uploaded':False,'mainInstalledAppReplaced':False,'screenshotsUpdated':False,'archive':str(archive)}
 (output/'candidate.json').write_text(json.dumps(receipt,indent=2)+'\n')
 print(json.dumps(receipt,indent=2))
