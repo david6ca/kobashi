@@ -95,11 +95,13 @@ type geminiFunctionCallingConfig struct {
 }
 
 type geminiGenConfig struct {
-	Temperature     *float64              `json:"temperature,omitempty"`
-	TopP            *float64              `json:"topP,omitempty"`
-	MaxOutputTokens int                   `json:"maxOutputTokens,omitempty"`
-	StopSequences   []string              `json:"stopSequences,omitempty"`
-	ThinkingConfig  *geminiThinkingConfig `json:"thinkingConfig,omitempty"`
+	Temperature        *float64              `json:"temperature,omitempty"`
+	TopP               *float64              `json:"topP,omitempty"`
+	MaxOutputTokens    int                   `json:"maxOutputTokens,omitempty"`
+	StopSequences      []string              `json:"stopSequences,omitempty"`
+	ThinkingConfig     *geminiThinkingConfig `json:"thinkingConfig,omitempty"`
+	ResponseModalities []string              `json:"responseModalities,omitempty"`
+	ImageConfig        *geminiImageConfig    `json:"imageConfig,omitempty"`
 }
 
 type geminiThinkingConfig struct {
@@ -259,6 +261,13 @@ func (a *App) handleAntigravityGemini(w http.ResponseWriter, r *http.Request) {
 	isStream := action == "streamGenerateContent"
 	wantSSE := strings.EqualFold(r.URL.Query().Get("alt"), "sse") ||
 		(isStream && strings.Contains(r.Header.Get("Accept"), "text/event-stream"))
+
+	if isAntigravityImageGenerationRequest(requestedModel, &gReq) {
+		if imgModel, err := a.selectAntigravityImageModel(r.Context()); err == nil && imgModel != nil {
+			a.serveAntigravityImageGeneration(w, r, &gReq, imgModel, requestedModel, isStream, wantSSE, false)
+			return
+		}
+	}
 
 	a.serveAntigravityGeminiRequest(w, r, &gReq, requestedModel, isStream, wantSSE, false)
 }

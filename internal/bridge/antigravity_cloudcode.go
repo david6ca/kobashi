@@ -231,6 +231,9 @@ func (a *App) proxyAntigravityCloudCodeGenerate(w http.ResponseWriter, r *http.R
 		respond(w, http.StatusBadRequest, object{"error": "failed to read request"})
 		return
 	}
+	if a.tryAntigravityCloudCodeImageGeneration(w, r, reqBody, isStream) {
+		return
+	}
 	resp, usedUpstream, err := a.doAntigravityUpstreamRequest(r, upstreams, reqBody, true)
 	if err != nil {
 		respond(w, http.StatusBadGateway, object{"error": "upstream error: " + err.Error()})
@@ -264,6 +267,9 @@ func (a *App) tryAntigravityCloudCode429Fallback(w http.ResponseWriter, r *http.
 
 	// Do not hijack Google Search grounding / search_web calls; Copilot cannot provide Google Search grounding metadata.
 	if cloudCodeRequestUsesGoogleSearch(reqBody) {
+		return false
+	}
+	if isAntigravityImageGenerationRequest(env.Model, &env.Request) {
 		return false
 	}
 

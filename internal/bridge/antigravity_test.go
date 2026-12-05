@@ -962,3 +962,123 @@ func TestAntigravityCloudCode429FallbackToCopilot(t *testing.T) {
 	}
 }
 
+func TestAntigravityImageGenerationViaCopilot(t *testing.T) {
+	cloudCodeCalled := false
+	fakeCloudCode := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cloudCodeCalled = true
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer fakeCloudCode.Close()
+
+	models := append(antigravityModels(), object{
+		"id":                   "gpt-image-2.5-flare",
+		"name":                 "GPT Image 2.5 Flare",
+		"model_picker_enabled": false,
+		"supported_endpoints":  []any{"/v1/images/generations", "/v1/images/edits"},
+		"capabilities": object{
+			"type":     "image",
+			"supports": object{},
+		},
+	})
+
+	var seenPath string
+	var seenGenBody object
+	var seenEditCT string
+	var seenEditBody string
+	app, _ := antigravityTestApp(t, models, func(r *http.Request) (*http.Response, error) {
+		if strings.HasPrefix(r.URL.String(), fakeCloudCode.URL) {
+			return fakeCloudCode.Client().Transport.RoundTrip(r)
+		}
+		seenPath = r.URL.Path
+		if r.URL.Path == "/v1/images/generations" {
+			var err error
+			seenGenBody, err = readObject(r.Body, 1<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+		} else if r.URL.Path == "/v1/images/edits" {
+			seenEditCT = r.Header.Get("Content-Type")
+			raw, _ := io.ReadAll(r.Body)
+			seenEditBody = string(raw)
+		}
+		return response(200, object{
+			"output_format": "png",
+			"data":          []any{object{"b64_json": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="}},
+			"usage":         object{"input_tokens": 10, "output_tokens": 100, "total_tokens": 110},
+		}), nil
+	})
+	app.state.Antigravity = true
+	app.antigravityCC = &antigravityCloudCodeClient{
+		overrideURL:    fakeCloudCode.URL,
+		aiCodeOverride: fakeCloudCode.URL,
+	}
+
+	headers := map[string]string{
+		"Authorization": "Bearer ya29.google-oauth-token",
+		"Content-Type":  "application/json",
+	}
+
+	// 1. CloudCode /v1internal:generateContent for gemini-3.1-flash-image routes directly to Copilot /v1/images/generations.
+	genReq := []byte(`{
+		"model": "gemini-3.1-flash-image",
+		"request": {
+			"contents": [{"role": "user", "parts": [{"text": "a sunset over mountains"}]}],
+			"generationConfig": {
+				"responseModalities": ["TEXT", "IMAGE"],
+				"imageConfig": {"aspectRatio": "16:9"}
+			}
+		}
+	}`)
+	rec := antigravityCall(app, "POST", "/v1internal:generateContent", genReq, headers)
+	if rec.Code != 200 {
+		t.Fatalf("expected 200 from Copilot image generation, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if cloudCodeCalled {
+		t.Fatalf("expected CloudCode upstream to be bypassed when Copilot image model is available")
+	}
+	if seenPath != "/v1/images/generations" || str(seenGenBody["model"]) != "gpt-image-2.5-flare" || str(seenGenBody["size"]) != "1536x864" {
+		t.Fatalf("unexpected Copilot generation request: path=%q body=%#v", seenPath, seenGenBody)
+	}
+	var doc object
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	parts := arr(nested(arr(nested(doc, "response", "candidates"))[0], "content", "parts"))
+	if len(parts) != 1 || str(nested(parts[0], "inlineData", "mimeType")) != "image/png" || str(nested(parts[0], "inlineData", "data")) == "" {
+		t.Fatalf("expected CloudCode-wrapped inlineData image part, got %#v", doc)
+	}
+
+	// 2. CloudCode request with reference image routes to Copilot /v1/images/edits as multipart/form-data.
+	editReq := []byte(`{
+		"model": "gemini-3.1-flash-image",
+		"request": {
+			"contents": [{
+				"role": "user",
+				"parts": [
+					{"text": "make the sky purple"},
+					{"inlineData": {"mimeType": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="}}
+				]
+			}],
+			"generationConfig": {"responseModalities": ["IMAGE"]}
+		}
+	}`)
+	rec = antigravityCall(app, "POST", "/v1internal:generateContent", editReq, headers)
+	if rec.Code != 200 {
+		t.Fatalf("expected 200 from Copilot image edit, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if seenPath != "/v1/images/edits" || !strings.HasPrefix(seenEditCT, "multipart/form-data;") || !strings.Contains(seenEditBody, `name="image[]"`) || !strings.Contains(seenEditBody, "make the sky purple") {
+		t.Fatalf("unexpected Copilot image edit request: path=%q ct=%q", seenPath, seenEditCT)
+	}
+
+	// 3. Direct Gemini wire endpoint /v1beta/models/gemini-3.1-flash-image:generateContent also works.
+	directReq := []byte(`{
+		"contents": [{"role": "user", "parts": [{"text": "draw a cat"}]}],
+		"generationConfig": {"responseModalities": ["IMAGE"]}
+	}`)
+	rec = antigravityCall(app, "POST", "/v1beta/models/gemini-3.1-flash-image:generateContent", directReq, map[string]string{"Content-Type": "application/json"})
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"inlineData"`) {
+		t.Fatalf("expected 200 with inlineData from Gemini wire image gen, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+
