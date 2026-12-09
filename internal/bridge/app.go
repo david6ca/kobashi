@@ -308,7 +308,7 @@ func (a *App) initialize() {
 	a.mu.Unlock()
 	a.models.setAccount(saved.Token)
 	if saved.Codex {
-		if err = a.injectCodex(); err != nil {
+		if err = a.injectCodexMode(false); err != nil {
 			a.report(err)
 		}
 	}

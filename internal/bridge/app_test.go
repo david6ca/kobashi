@@ -850,3 +850,60 @@ func TestCompatibilityPreservesExactJSONNumbers(t *testing.T) {
 		t.Fatal("request data or token budget changed", data)
 	}
 }
+
+func TestInitializeDoesNotBlockOnCodexModelProbing(t *testing.T) {
+	probeStarted := make(chan struct{}, 1)
+	releaseProbe := make(chan struct{})
+	a := testApp(t, func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/copilot_internal/v2/token":
+			return response(200, object{"token": "bearer", "expires_at": time.Now().Add(time.Hour).Unix()}), nil
+		case "/models":
+			select {
+			case probeStarted <- struct{}{}:
+			default:
+			}
+			select {
+			case <-releaseProbe:
+			case <-r.Context().Done():
+				return nil, r.Context().Err()
+			}
+			return response(200, object{"data": []any{}}), nil
+		default:
+			return response(200, object{}), nil
+		}
+	})
+	defer close(releaseProbe)
+	if err := writeJSON(a.path("session.json"), session{
+		Token:    "saved-token",
+		Username: "tester",
+		Method:   "device",
+		Codex:    true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		a.initialize()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("initialize blocked waiting for Codex model discovery")
+	}
+
+	a.mu.RLock()
+	ready := a.ready
+	a.mu.RUnlock()
+	if !ready {
+		t.Fatal("app was not marked ready after initialize")
+	}
+	select {
+	case <-probeStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("background Codex model discovery did not start")
+	}
+}

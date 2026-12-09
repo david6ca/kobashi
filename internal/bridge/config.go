@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 )
@@ -89,6 +90,9 @@ func (a *App) injectClaudeIfEnabled(enabled bool) error {
 	return a.injectClaude()
 }
 func (a *App) injectCodex() error {
+	return a.injectCodexMode(true)
+}
+func (a *App) injectCodexMode(waitForModels bool) error {
 	if err := acquireClientAccess(a.options.Home, "codex"); err != nil {
 		return err
 	}
@@ -111,10 +115,20 @@ func (a *App) injectCodex() error {
 	*/
 	a.models.setAccount(state.Token)
 	if len(a.models.visible()) == 0 {
-		if err := a.models.ensureSession(a.ctx); err != nil {
-			return err
+		if waitForModels {
+			if err := a.models.ensureSession(a.ctx); err != nil {
+				return err
+			}
+			a.models.wg.Wait()
+		} else {
+			a.wg.Add(1)
+			go func() {
+				defer a.wg.Done()
+				if err := a.models.ensureSession(a.ctx); err != nil && a.ctx.Err() == nil {
+					log.Printf("Startup model discovery: %v", err)
+				}
+			}()
 		}
-		a.models.wg.Wait()
 	}
 	if a.ctx.Err() != nil {
 		return a.ctx.Err()
