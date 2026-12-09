@@ -5,6 +5,7 @@ package bridge
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -1080,5 +1081,51 @@ func TestAntigravityImageGenerationViaCopilot(t *testing.T) {
 		t.Fatalf("expected 200 with inlineData from Gemini wire image gen, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestSourceErrorClearsOnlyMatchingSource(t *testing.T) {
+	app, _ := antigravityTestApp(t, antigravityModels(), nil)
+
+	app.reportSource("antigravity", errors.New("Google Antigravity model discovery: no route to host"))
+	app.clearSourceError("workbuddy")
+	if app.lastError == "" {
+		t.Fatalf("unrelated source should not clear antigravity error")
+	}
+	app.clearSourceError("antigravity")
+	if app.lastError != "" || app.lastErrorSource != "" {
+		t.Fatalf("matching source should clear error, got error=%q source=%q", app.lastError, app.lastErrorSource)
+	}
+
+	app.report(errors.New("actionable error"))
+	app.clearSourceError("antigravity")
+	if app.lastError != "actionable error" {
+		t.Fatalf("background watcher recovery should not clear unattributed actionable error, got %q", app.lastError)
+	}
+}
+
+func TestTogglesSucceedWhileAnotherRequestIsRunning(t *testing.T) {
+	app, _ := antigravityTestApp(t, antigravityModels(), nil)
+	app.routes.RLock()
+	defer app.routes.RUnlock()
+
+	if err := app.toggleWorkBuddy(); err != nil {
+		t.Fatalf("toggleWorkBuddy while another request is running: %v", err)
+	}
+	if !app.snapshot().WorkBuddy {
+		t.Fatalf("expected WorkBuddy to be enabled")
+	}
+	if err := app.toggleWorkBuddy(); err != nil {
+		t.Fatalf("disable WorkBuddy while another request is running: %v", err)
+	}
+	if app.snapshot().WorkBuddy {
+		t.Fatalf("expected WorkBuddy to be disabled")
+	}
+	if err := app.toggleAntigravity(); err != nil {
+		t.Fatalf("toggleAntigravity while another request is running: %v", err)
+	}
+	if !app.snapshot().Antigravity {
+		t.Fatalf("expected Antigravity to be enabled")
+	}
+}
+
 
 

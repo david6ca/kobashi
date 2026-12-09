@@ -70,6 +70,7 @@ type App struct {
 	expiry                        float64
 	settings                      Settings
 	settingsError, lastError      string
+	lastErrorSource               string
 	usage                         object
 	usageAt                       time.Time
 	rawModels                     []object
@@ -180,13 +181,26 @@ func (a *App) AntigravityURL() string {
 }
 func (a *App) Closed() <-chan struct{} { return a.closed }
 func (a *App) path(name string) string { return filepath.Join(a.options.Home, ".kobashi", name) }
-func (a *App) report(err error) {
+func (a *App) report(err error) { a.reportSource("", err) }
+func (a *App) reportSource(source string, err error) {
 	if err == nil {
 		return
 	}
 	log.Printf("Kobashi: %v", err)
 	a.mu.Lock()
 	a.lastError = err.Error()
+	a.lastErrorSource = source
+	a.mu.Unlock()
+}
+func (a *App) clearSourceError(source string) {
+	if source == "" {
+		return
+	}
+	a.mu.Lock()
+	if a.lastErrorSource == source {
+		a.lastError = ""
+		a.lastErrorSource = ""
+	}
 	a.mu.Unlock()
 }
 func (a *App) Start() error {
@@ -305,12 +319,12 @@ func (a *App) initialize() {
 	}
 	if saved.WorkBuddy {
 		if err = a.injectWorkBuddy(); err != nil {
-			a.report(err)
+			a.reportSource("workbuddy", err)
 		}
 	}
 	if saved.Antigravity {
 		if err = a.injectAntigravity(); err != nil {
-			a.report(err)
+			a.reportSource("antigravity", err)
 		}
 	}
 	a.startWatcher()
@@ -852,6 +866,7 @@ func (a *App) control(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Lock()
 	a.lastError = ""
+	a.lastErrorSource = ""
 	a.mu.Unlock()
 	respond(w, 200, result)
 }

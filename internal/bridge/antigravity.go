@@ -654,10 +654,6 @@ func (a *App) restoreAntigravity() error {
 }
 
 func (a *App) toggleAntigravity() error {
-	if !a.routes.TryLock() {
-		return errors.New("A request is running. Try again when it finishes")
-	}
-	defer a.routes.Unlock()
 	previous := a.snapshot()
 	if !previous.active() {
 		return errors.New("not connected")
@@ -712,11 +708,12 @@ func (a *App) startAntigravityWatcher() {
 					a.actions.Unlock()
 					if err != nil && a.ctx.Err() == nil {
 						if err.Error() != lastError {
-							a.report(err)
+							a.reportSource("antigravity", err)
 						}
 						lastError = err.Error()
-					} else {
+					} else if err == nil {
 						lastError = ""
+						a.clearSourceError("antigravity")
 					}
 				}
 			}

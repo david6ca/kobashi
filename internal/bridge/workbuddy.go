@@ -338,10 +338,6 @@ func (a *App) clientStates() object {
 }
 
 func (a *App) toggleWorkBuddy() error {
-	if !a.routes.TryLock() {
-		return errors.New("A request is running. Try again when it finishes")
-	}
-	defer a.routes.Unlock()
 	previous := a.snapshot()
 	if !previous.active() {
 		return errors.New("not connected")
@@ -396,11 +392,12 @@ func (a *App) startWorkBuddyWatcher() {
 					a.actions.Unlock()
 					if err != nil && a.ctx.Err() == nil {
 						if err.Error() != lastError {
-							a.report(err)
+							a.reportSource("workbuddy", err)
 						}
 						lastError = err.Error()
-					} else {
+					} else if err == nil {
 						lastError = ""
+						a.clearSourceError("workbuddy")
 					}
 				}
 			}
