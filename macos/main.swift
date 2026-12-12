@@ -60,7 +60,7 @@ func directionalRect(_ rect: NSRect, width: CGFloat) -> NSRect {
 
 let UI_PORT = 18922
 let windowSize = NSSize(width: 400, height: 350)
-let homeWindowSize = NSSize(width: 400, height: 303)
+let homeWindowSize = NSSize(width: 400, height: 259)
 let settingsWindowSize = NSSize(width: 400, height: 220)
 let githubDeviceWindowSize = NSSize(width: 400, height: 232)
 let footerY: CGFloat = 356
@@ -348,7 +348,7 @@ class NativeButton: NSButton {
     override var acceptsFirstResponder: Bool { isEnabled }
     override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
     override func accessibilityValue() -> Any? {
-        if ["codex", "claude", "workbuddy", "antigravity", "startup", "tray"].contains(key) { return state.rawValue }
+        if ["codex", "claude", "antigravity", "startup", "tray"].contains(key) { return state.rawValue }
         return super.accessibilityValue()
     }
     override func becomeFirstResponder() -> Bool {
@@ -464,11 +464,11 @@ class NativeButton: NSButton {
                 nativeText(title, in: directionalRect(NSRect(x: 0, y: 6, width: bounds.width, height: 22), width: bounds.width),
                            font: .systemFont(ofSize: 12), color: c.accent, alignment: .center)
             }
-        case "claude", "codex", "workbuddy", "antigravity":
+        case "claude", "codex", "antigravity":
             rounded(directionalRect(NSRect(x: 10, y: 6, width: 32, height: 32), width: bounds.width), radius: 8, fill: c.tile, border: c.border)
             let iconSize: CGFloat = key == "claude" ? 20 : 24
             owner?.drawArtwork(key, in: directionalRect(NSRect(x: 26 - iconSize / 2, y: 22 - iconSize / 2, width: iconSize, height: iconSize), width: bounds.width),
-                               tint: (key == "workbuddy" || key == "antigravity") ? nil : key == "claude" ? NativeColors.rgb(0xd97757) : c.text)
+                               tint: key == "antigravity" ? nil : key == "claude" ? NativeColors.rgb(0xd97757) : c.text)
             nativeText(title, in: directionalRect(NSRect(x: 54, y: 13, width: 180, height: 18), width: bounds.width), font: .systemFont(ofSize: 12), color: fg)
             let on = state == .on
             let trackX = bounds.width - 54
@@ -526,7 +526,7 @@ class NativeButton: NSButton {
         }
         if window?.firstResponder === self && showsKeyboardFocus {
             let rect = ["startup", "tray"].contains(key) ? directionalRect(NSRect(x: bounds.width - 32, y: 2, width: 28, height: 28), width: bounds.width) :
-                ["claude", "codex", "workbuddy", "antigravity"].contains(key) ? directionalRect(NSRect(x: bounds.width - 59, y: 6, width: 52, height: 32), width: bounds.width) :
+                ["claude", "codex", "antigravity"].contains(key) ? directionalRect(NSRect(x: bounds.width - 59, y: 6, width: 52, height: 32), width: bounds.width) :
                 bounds.insetBy(dx: 2, dy: 2)
             let radius = ["settings", "settingsBack", "cancelAccount"].contains(key) ? rect.height / 2 : 6
             let ring = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
@@ -944,7 +944,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
     }
 
     @discardableResult func createWindow(show: Bool = true) -> Bool {
-        for name in ["github", "claude", "codex", "workbuddy", "antigravity"] {
+        for name in ["github", "claude", "codex", "antigravity"] {
             guard let url = Bundle.main.url(forResource: name, withExtension: "png"),
                   let image = NSImage(contentsOf: url) else {
                 showError("The app is missing its \(name) artwork.")
@@ -1003,8 +1003,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         (controls["usageValue"] as? NSTextField)?.alignment = .right
         checkbox("Codex", key: "codex", group: "connected", y: 109, height: 44, action: #selector(toggleCodex), x: 18, width: 364)
         checkbox("Claude Code", key: "claude", group: "connected", y: 153, height: 44, action: #selector(toggleClaude), x: 18, width: 364)
-        checkbox("WorkBuddy", key: "workbuddy", group: "connected", y: 197, height: 44, action: #selector(toggleWorkBuddy), x: 18, width: 364)
-        checkbox("Google Antigravity", key: "antigravity", group: "connected", y: 241, height: 44, action: #selector(toggleAntigravity), x: 18, width: 364)
+        checkbox("Google Antigravity", key: "antigravity", group: "connected", y: 197, height: 44, action: #selector(toggleAntigravity), x: 18, width: 364)
         button("Back", key: "settingsBack", group: "settings", y: 0, action: #selector(done), x: 16, width: 32, height: 32)
         (controls["settingsBack"] as? NSButton)?.keyEquivalent = "\u{1b}"
         label("Settings", key: "settingsTitle", group: "settings", y: 8, height: 22, x: 48, width: 328, size: 13)
@@ -1215,7 +1214,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
     func action(_ path: String, _ body: [String: Any] = [:]) {
         guard !busy, !terminating, currentView != "starting" else { return }
         busy = true
-        pendingBridge = ["codex", "claude", "workbuddy", "antigravity"].first { path == "/api/toggle-\($0)" }
+        pendingBridge = ["codex", "claude", "antigravity"].first { path == "/api/toggle-\($0)" }
         actionFocus = window.firstResponder
         if let field = controls.values.first(where: {
             ($0 as? NSTextField)?.currentEditor() === window.firstResponder
@@ -1284,10 +1283,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
                         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height), in: anchor)
                     }
                 */
-                case "/api/toggle-codex", "/api/toggle-claude", "/api/toggle-workbuddy", "/api/toggle-antigravity":
+                case "/api/toggle-codex", "/api/toggle-claude", "/api/toggle-antigravity":
                     self.status["codexEnabled"] = value["codexEnabled"]
                     self.status["claudeEnabled"] = value["claudeEnabled"]
-                    self.status["workbuddyEnabled"] = value["workbuddyEnabled"]
                     self.status["antigravityEnabled"] = value["antigravityEnabled"]
                 case "/api/disconnect":
                     self.status["connected"] = false
@@ -1397,7 +1395,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
             window.setFrameTopLeftPoint(NSPoint(x: window.frame.minX, y: top))
         }
         (window.contentView as? GlassBackdropView)?.setGlassTopInset(currentView == "connected" ? mainGlassY : 0)
-        for (key, y) in [("codex", 109), ("claude", 153), ("workbuddy", 197), ("antigravity", 241)] {
+        for (key, y) in [("codex", 109), ("claude", 153), ("antigravity", 197)] {
             controls[key]?.frame.origin.y = CGFloat(y)
         }
         controls["connect"]?.frame.origin.y = 160
@@ -1466,7 +1464,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
         (controls["serverToggle"] as? NSButton)?.title = serverAction
         (controls["serverToggle"] as? NSButton)?.setAccessibilityLabel(serverAction)
         */
-        for (key, field) in [("codex", "codexEnabled"), ("claude", "claudeEnabled"), ("workbuddy", "workbuddyEnabled"), ("antigravity", "antigravityEnabled")] {
+        for (key, field) in [("codex", "codexEnabled"), ("claude", "claudeEnabled"), ("antigravity", "antigravityEnabled")] {
             if let button = controls[key] as? NativeButton {
                 button.state = status[field] as? Bool == true ? .on : .off
                 if button.accessibilityHelp() != button.bridgeStatusText {
@@ -1585,7 +1583,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTextFiel
     @objc func connect() { addGitHubAccount() }
     @objc func toggleCodex() { action("/api/toggle-codex") }
     @objc func toggleClaude() { action("/api/toggle-claude") }
-    @objc func toggleWorkBuddy() { action("/api/toggle-workbuddy") }
     @objc func toggleAntigravity() { action("/api/toggle-antigravity") }
     @objc func disconnect() { action("/api/disconnect") }
     @objc func showAccounts() {

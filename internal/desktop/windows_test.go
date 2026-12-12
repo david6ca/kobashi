@@ -133,7 +133,7 @@ func TestNativeWindowControlsSizeSettingsAndTrayLifecycle(t *testing.T) {
 	if style&(0x40000|0x10000) != 0 {
 		t.Fatal("resize or maximize enabled")
 	}
-	for id, class := range map[int]string{idToken: "Edit", idStartup: "Button", idTray: "Button", idSettings: "Button", idWorkBuddy: "Button", idAppearance: "ComboBox"} {
+	for id, class := range map[int]string{idToken: "Edit", idStartup: "Button", idTray: "Button", idSettings: "Button", idAntigravity: "Button", idAppearance: "ComboBox"} {
 		child := proc("GetDlgItem", h, uintptr(id))
 		buf := make([]uint16, 64)
 		proc("GetClassNameW", child, uintptr(unsafe.Pointer(&buf[0])), 64)

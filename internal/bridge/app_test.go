@@ -197,7 +197,7 @@ func TestServerClientConfigurationAndRoutesAreDisabled(t *testing.T) {
 			}
 		}
 	}
-	for _, handler := range []http.HandlerFunc{reloaded.codex, reloaded.claude, reloaded.workBuddy} {
+	for _, handler := range []http.HandlerFunc{reloaded.codex, reloaded.claude, reloaded.antigravity} {
 		result := httptest.NewRecorder()
 		handler(result, copilotRequest("GET", "/v1/models", ""))
 		if result.Code != 401 {

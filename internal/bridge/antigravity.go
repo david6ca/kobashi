@@ -820,15 +820,17 @@ func (a *App) prepareAntigravityRequest(w http.ResponseWriter, r *http.Request, 
 	}
 	normalizeAntigravityToolSchemas(body)
 	if !contains(stringsOf(chosen["supported_endpoints"]), "/chat/completions") {
-		a.workBuddyResponses(w, r, body, requested)
+		a.chatCompletionsViaResponses(w, r, body, requested)
 		return false
 	}
 	r.Body = io.NopCloser(bytes.NewReader(jsonBytesRaw(body)))
 	return true
 }
 
+const antigravityModelPrefix = "kobashi/"
+
 func resolveAntigravityModel(models []object, requested string) (object, string) {
-	lookup := strings.TrimPrefix(requested, workBuddyModelPrefix)
+	lookup := strings.TrimPrefix(requested, antigravityModelPrefix)
 	for _, model := range models {
 		if str(model["id"]) == lookup {
 			return model, ""
@@ -843,7 +845,7 @@ func resolveAntigravityModel(models []object, requested string) (object, string)
 			}
 		}
 	}
-	if rest, ok := strings.CutPrefix(requested, workBuddyModelPrefix); ok {
+	if rest, ok := strings.CutPrefix(requested, antigravityModelPrefix); ok {
 		if base, level, ok := strings.Cut(rest, "/reasoning/"); ok {
 			for _, model := range models {
 				if str(model["id"]) == base && contains(efforts(model), level) {

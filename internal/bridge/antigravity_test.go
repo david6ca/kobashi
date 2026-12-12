@@ -1080,13 +1080,120 @@ func TestAntigravityImageGenerationViaCopilot(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"inlineData"`) {
 		t.Fatalf("expected 200 with inlineData from Gemini wire image gen, got %d: %s", rec.Code, rec.Body.String())
 	}
+
+	// 4. Model-name-only detection catches gemini-nano-banana-* even without responseModalities/imageConfig.
+	nanoReq := []byte(`{
+		"model": "gemini-nano-banana-3",
+		"request": {
+			"contents": [{"role": "user", "parts": [{"text": "draw a lantern"}]}]
+		}
+	}`)
+	rec = antigravityCall(app, "POST", "/v1internal:generateContent", nanoReq, headers)
+	if rec.Code != 200 || cloudCodeCalled || !strings.Contains(rec.Body.String(), `"inlineData"`) {
+		t.Fatalf("expected nano-banana request to route to Copilot image gen without CloudCode call, got status=%d cloudCodeCalled=%t body=%s", rec.Code, cloudCodeCalled, rec.Body.String())
+	}
+}
+
+func TestGeminiFunctionResponseMultimodalImages(t *testing.T) {
+	const sampleB64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+	raw := []byte(`{
+		"contents": [
+			{"role": "user", "parts": [{"text": "inspect the screenshot"}]},
+			{"role": "model", "parts": [
+				{"functionCall": {"id": "call_1", "name": "read_file", "args": {"Path": "/tmp/shot.jpg"}}},
+				{"functionCall": {"id": "call_2", "name": "capture_screen", "args": {}}}
+			]},
+			{"role": "user", "parts": [
+				{"functionResponse": {
+					"id": "call_1",
+					"name": "read_file",
+					"response": {"output": "Showing binary file of type image/jpeg"},
+					"parts": [
+						{"inlineData": {"mimeType": "image/jpeg", "data": "` + sampleB64 + `"}}
+					]
+				}},
+				{"functionResponse": {
+					"id": "call_2",
+					"name": "capture_screen",
+					"response": "",
+					"parts": [
+						{"inline_data": {"mime_type": "image/png", "data": "` + sampleB64 + `"}},
+						{"fileData": {"mimeType": "image/webp", "fileUri": "https://example.com/screen.webp"}}
+					]
+				}},
+				{"text": "What do you see?"}
+			]}
+		]
+	}`)
+
+	var req geminiRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		t.Fatalf("unmarshal geminiRequest: %v", err)
+	}
+
+	out := geminiRequestToOpenAI(&req, "gpt-5.4", false)
+	msgs := arr(out["messages"])
+	// Expect: user, assistant(tool_calls), tool(call_1), tool(call_2), user(text + 3 images)
+	if len(msgs) != 5 {
+		t.Fatalf("expected 5 OpenAI messages, got %d: %#v", len(msgs), msgs)
+	}
+	if str(obj(msgs[2])["role"]) != "tool" || str(obj(msgs[2])["tool_call_id"]) != "call_1" {
+		t.Fatalf("expected tool message for call_1 at index 2, got %#v", msgs[2])
+	}
+	if str(obj(msgs[3])["role"]) != "tool" || str(obj(msgs[3])["tool_call_id"]) != "call_2" {
+		t.Fatalf("expected tool message for call_2 at index 3, got %#v", msgs[3])
+	}
+	if !strings.Contains(str(obj(msgs[3])["content"]), "image returned by tool") {
+		t.Fatalf("expected placeholder content when tool response text is empty, got %q", str(obj(msgs[3])["content"]))
+	}
+
+	followUp := obj(msgs[4])
+	if str(followUp["role"]) != "user" {
+		t.Fatalf("expected follow-up user message after tool results, got %#v", followUp)
+	}
+	parts := arr(followUp["content"])
+	if len(parts) != 4 {
+		t.Fatalf("expected 1 text + 3 image_url parts in follow-up user message, got %d: %#v", len(parts), parts)
+	}
+	if str(obj(parts[0])["type"]) != "text" || str(obj(parts[0])["text"]) != "What do you see?" {
+		t.Fatalf("expected sibling text preserved first, got %#v", parts[0])
+	}
+	wantURLs := []string{
+		"data:image/jpeg;base64," + sampleB64,
+		"data:image/png;base64," + sampleB64,
+		"https://example.com/screen.webp",
+	}
+	for i, want := range wantURLs {
+		part := obj(parts[i+1])
+		if str(part["type"]) != "image_url" || str(nested(part, "image_url", "url")) != want {
+			t.Fatalf("image part %d: got %#v, want url %q", i, part, want)
+		}
+	}
+
+	// Verify Responses-only translation (chatCompletionsToResponsesRequest) preserves ordering and converts image_url -> input_image.
+	respReq, err := chatCompletionsToResponsesRequest(out)
+	if err != nil {
+		t.Fatalf("chatCompletionsToResponsesRequest failed: %v", err)
+	}
+	input := arr(respReq["input"])
+	// user, function_call(1), function_call(2), function_call_output(1), function_call_output(2), user(followUp)
+	if len(input) != 6 {
+		t.Fatalf("expected 6 Responses input items, got %d: %#v", len(input), input)
+	}
+	if str(obj(input[3])["type"]) != "function_call_output" || str(obj(input[4])["type"]) != "function_call_output" {
+		t.Fatalf("expected function_call_output items before follow-up user message, got %#v %#v", input[3], input[4])
+	}
+	lastContent := arr(obj(input[5])["content"])
+	if len(lastContent) != 4 || str(obj(lastContent[1])["type"]) != "input_image" || str(obj(lastContent[1])["image_url"]) != wantURLs[0] {
+		t.Fatalf("expected Responses follow-up input_image parts, got %#v", lastContent)
+	}
 }
 
 func TestSourceErrorClearsOnlyMatchingSource(t *testing.T) {
 	app, _ := antigravityTestApp(t, antigravityModels(), nil)
 
 	app.reportSource("antigravity", errors.New("Google Antigravity model discovery: no route to host"))
-	app.clearSourceError("workbuddy")
+	app.clearSourceError("codex")
 	if app.lastError == "" {
 		t.Fatalf("unrelated source should not clear antigravity error")
 	}
@@ -1107,18 +1214,6 @@ func TestTogglesSucceedWhileAnotherRequestIsRunning(t *testing.T) {
 	app.routes.RLock()
 	defer app.routes.RUnlock()
 
-	if err := app.toggleWorkBuddy(); err != nil {
-		t.Fatalf("toggleWorkBuddy while another request is running: %v", err)
-	}
-	if !app.snapshot().WorkBuddy {
-		t.Fatalf("expected WorkBuddy to be enabled")
-	}
-	if err := app.toggleWorkBuddy(); err != nil {
-		t.Fatalf("disable WorkBuddy while another request is running: %v", err)
-	}
-	if app.snapshot().WorkBuddy {
-		t.Fatalf("expected WorkBuddy to be disabled")
-	}
 	if err := app.toggleAntigravity(); err != nil {
 		t.Fatalf("toggleAntigravity while another request is running: %v", err)
 	}

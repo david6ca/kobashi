@@ -21,7 +21,6 @@ type inferenceClient string
 
 const (
 	codexClient       inferenceClient = "Codex"
-	workBuddyClient   inferenceClient = "WorkBuddy"
 	antigravityClient inferenceClient = "Google Antigravity"
 )
 
@@ -40,7 +39,7 @@ func (client inferenceClient) adapterFor(model object) protocolAdapter {
 		if chatOnly(model) {
 			return responsesViaChat
 		}
-	case workBuddyClient, antigravityClient:
+	case antigravityClient:
 		if !contains(stringsOf(model["supported_endpoints"]), "/chat/completions") {
 			return chatViaResponses
 		}
@@ -57,8 +56,6 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 	switch client {
 	case codexClient:
 		enabled = state.Codex
-	case workBuddyClient:
-		enabled = state.WorkBuddy
 	case antigravityClient:
 		enabled = state.Antigravity
 	}
@@ -71,9 +68,6 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 	}
 	if !state.active() || !enabled {
 		respond(w, 401, object{"error": name + " bridge not active"})
-		return
-	}
-	if client == workBuddyClient && !a.prepareWorkBuddyRequest(w, r, state) {
 		return
 	}
 	if client == antigravityClient && !a.prepareAntigravityRequest(w, r, state) {

@@ -44,7 +44,7 @@ func readSavedAccounts(t *testing.T, a *App) session {
 
 func TestAccountsAddSwitchAndReload(t *testing.T) {
 	a := testApp(t, accountTestTransport)
-	a.state = session{Token: "first-secret", Username: "first", Method: "token", WorkBuddy: true}
+	a.state = session{Token: "first-secret", Username: "first", Method: "token", Antigravity: true}
 	a.bearer, a.expiry = "old-bearer", 9999999999
 	a.usage, a.rawModels, a.lastEffort = object{"old": true}, []object{{"id": "old"}}, object{"old": true}
 	result := controlCall(a, "/api/token-login", object{"token": "second-secret"})
@@ -52,7 +52,7 @@ func TestAccountsAddSwitchAndReload(t *testing.T) {
 		t.Fatal("add failed", result.Body.String())
 	}
 	s := a.snapshot()
-	if s.Username != "second" || s.Codex || s.Claude || !s.WorkBuddy || len(s.Accounts) != 2 {
+	if s.Username != "second" || s.Codex || s.Claude || !s.Antigravity || len(s.Accounts) != 2 {
 		t.Fatal("adding lost accounts or changed client preferences", publicAccounts(s))
 	}
 	if a.usage != nil || a.rawModels != nil || a.lastEffort != nil || a.bearer != "bearer-second-secret" {
@@ -62,7 +62,7 @@ func TestAccountsAddSwitchAndReload(t *testing.T) {
 		t.Fatal("active account was not persisted")
 	}
 	result = controlCall(a, "/api/accounts/switch", object{"username": "FIRST"})
-	if result.Code != 200 || a.snapshot().Username != "first" || !a.snapshot().WorkBuddy {
+	if result.Code != 200 || a.snapshot().Username != "first" || !a.snapshot().Antigravity {
 		t.Fatal("switch did not preserve bridge enablement", result.Body.String())
 	}
 	status := controlCall(a, "/api/status", nil)

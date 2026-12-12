@@ -48,7 +48,7 @@ func TestCodexResponsesRejectsUnsupportedMethodsLocally(t *testing.T) {
 }
 
 func TestProxyRequestTooLargeDetails(t *testing.T) {
-	for _, client := range []string{"Codex", "WorkBuddy"} {
+	for _, client := range []string{"Codex", "Antigravity"} {
 		for _, fixture := range []struct{ name, body, contentType, code string }{
 			{"string", `{"error":"failed to parse request"}`, "application/json", "request_too_large"},
 			{"structured", `{"error":{"code":"payload_limit","message":"failed to parse request","param":"input"},"request_id":"original"}`, "application/json", "payload_limit"},
@@ -57,7 +57,7 @@ func TestProxyRequestTooLargeDetails(t *testing.T) {
 			t.Run(client+"/"+fixture.name, func(t *testing.T) {
 				logs := captureDiagnostics(t)
 				payload := `{"model":"gpt-test","stream":true,"input":"private-request"}`
-				if client == "WorkBuddy" {
+				if client == "Antigravity" {
 					payload = `{"model":"kobashi/gpt-test","stream":true,"messages":[{"role":"user","content":"private-request"}]}`
 				}
 				calls := 0
@@ -77,18 +77,18 @@ func TestProxyRequestTooLargeDetails(t *testing.T) {
 					result.Header.Set("X-Request-Id", "upstream-request")
 					return result, nil
 				})
-				a.state = session{Token: "private-account", Codex: true, WorkBuddy: true}
+				a.state = session{Token: "private-account", Codex: true, Antigravity: true}
 				a.bearer, a.expiry = "private-bearer", float64(time.Now().Add(time.Hour).Unix())
 				a.models.sessionStarted = true
 				path := "/v1/responses"
-				if client == "WorkBuddy" {
+				if client == "Antigravity" {
 					path = "/v1/chat/completions"
 				}
 				r := httptest.NewRequest("POST", path, strings.NewReader(payload))
 				w := httptest.NewRecorder()
-				if client == "WorkBuddy" {
+				if client == "Antigravity" {
 					r.Header.Set("Authorization", "Bearer PROXY_MANAGED")
-					a.workBuddy(w, r)
+					a.antigravity(w, r)
 				} else {
 					a.codex(w, r)
 				}
@@ -117,7 +117,7 @@ func TestProxyRequestTooLargeDetails(t *testing.T) {
 					t.Fatal("unrecognized upstream body was replaced", w.Body.String())
 				}
 				expectedBytes := len(payload)
-				if client == "WorkBuddy" {
+				if client == "Antigravity" {
 					expectedBytes = len(strings.Replace(payload, "kobashi/", "", 1))
 				}
 				for _, expected := range []string{"upstream_failure status=413", fmt.Sprintf("request_bytes=%d upstream_request_bytes=%d", expectedBytes, expectedBytes)} {

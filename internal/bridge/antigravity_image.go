@@ -37,7 +37,8 @@ func isAntigravityImageGenerationRequest(requestedModel string, gReq *geminiRequ
 	return strings.Contains(lower, "flash-image") ||
 		strings.Contains(lower, "pro-image") ||
 		strings.Contains(lower, "imagen") ||
-		strings.Contains(lower, "gpt-image")
+		strings.Contains(lower, "gpt-image") ||
+		strings.Contains(lower, "nano-banana")
 }
 
 func (a *App) selectAntigravityImageModel(ctx context.Context) (object, error) {
@@ -119,8 +120,15 @@ func extractGeminiImagePromptAndMedia(req *geminiRequest) (string, []*geminiBlob
 			if t := strings.TrimSpace(p.Text); t != "" {
 				prompts = append(prompts, t)
 			}
-			if p.InlineData != nil && strings.HasPrefix(strings.ToLower(p.InlineData.MimeType), "image/") && strings.TrimSpace(p.InlineData.Data) != "" {
+			if p.InlineData != nil && strings.HasPrefix(strings.ToLower(p.InlineData.effectiveMimeType()), "image/") && strings.TrimSpace(p.InlineData.Data) != "" {
 				images = append(images, p.InlineData)
+			}
+			if p.FunctionResponse != nil {
+				for _, rp := range p.FunctionResponse.Parts {
+					if blob := rp.effectiveInlineData(); blob != nil && strings.HasPrefix(strings.ToLower(blob.effectiveMimeType()), "image/") && strings.TrimSpace(blob.Data) != "" {
+						images = append(images, blob)
+					}
+				}
 			}
 		}
 	}
@@ -252,7 +260,7 @@ func (a *App) serveAntigravityImageGeneration(
 			if decErr != nil || len(raw) == 0 {
 				continue
 			}
-			mime := strings.TrimSpace(blob.MimeType)
+			mime := blob.effectiveMimeType()
 			if mime == "" {
 				mime = "image/png"
 			}

@@ -43,13 +43,46 @@ type geminiPart struct {
 }
 
 type geminiBlob struct {
-	MimeType string `json:"mimeType"`
-	Data     string `json:"data"`
+	MimeType      string `json:"mimeType,omitempty"`
+	MimeTypeSnake string `json:"mime_type,omitempty"`
+	Data          string `json:"data,omitempty"`
+}
+
+func (b *geminiBlob) effectiveMimeType() string {
+	if b == nil {
+		return ""
+	}
+	if strings.TrimSpace(b.MimeType) != "" {
+		return strings.TrimSpace(b.MimeType)
+	}
+	return strings.TrimSpace(b.MimeTypeSnake)
 }
 
 type geminiFileData struct {
-	MimeType string `json:"mimeType,omitempty"`
-	FileURI  string `json:"fileUri"`
+	MimeType      string `json:"mimeType,omitempty"`
+	MimeTypeSnake string `json:"mime_type,omitempty"`
+	FileURI       string `json:"fileUri,omitempty"`
+	FileURISnake  string `json:"file_uri,omitempty"`
+}
+
+func (f *geminiFileData) effectiveMimeType() string {
+	if f == nil {
+		return ""
+	}
+	if strings.TrimSpace(f.MimeType) != "" {
+		return strings.TrimSpace(f.MimeType)
+	}
+	return strings.TrimSpace(f.MimeTypeSnake)
+}
+
+func (f *geminiFileData) effectiveFileURI() string {
+	if f == nil {
+		return ""
+	}
+	if strings.TrimSpace(f.FileURI) != "" {
+		return strings.TrimSpace(f.FileURI)
+	}
+	return strings.TrimSpace(f.FileURISnake)
 }
 
 type geminiFunctionCall struct {
@@ -58,10 +91,38 @@ type geminiFunctionCall struct {
 	Args map[string]any `json:"args,omitempty"`
 }
 
+type geminiFunctionResponsePart struct {
+	InlineData      *geminiBlob     `json:"inlineData,omitempty"`
+	InlineDataSnake *geminiBlob     `json:"inline_data,omitempty"`
+	FileData        *geminiFileData `json:"fileData,omitempty"`
+	FileDataSnake   *geminiFileData `json:"file_data,omitempty"`
+}
+
+func (p *geminiFunctionResponsePart) effectiveInlineData() *geminiBlob {
+	if p == nil {
+		return nil
+	}
+	if p.InlineData != nil {
+		return p.InlineData
+	}
+	return p.InlineDataSnake
+}
+
+func (p *geminiFunctionResponsePart) effectiveFileData() *geminiFileData {
+	if p == nil {
+		return nil
+	}
+	if p.FileData != nil {
+		return p.FileData
+	}
+	return p.FileDataSnake
+}
+
 type geminiFunctionResponse struct {
-	ID       string `json:"id,omitempty"`
-	Name     string `json:"name"`
-	Response any    `json:"response"`
+	ID       string                       `json:"id,omitempty"`
+	Name     string                       `json:"name"`
+	Response any                          `json:"response"`
+	Parts    []geminiFunctionResponsePart `json:"parts,omitempty"`
 }
 
 type geminiTool struct {
@@ -480,6 +541,7 @@ func geminiRequestToOpenAI(req *geminiRequest, requestedModel string, stream boo
 		var multiParts []any
 		var toolCalls []any
 		var toolMsgs []any
+		var toolMedia []any
 		hasMedia := false
 
 		for partIdx, p := range c.Parts {
@@ -517,33 +579,82 @@ func geminiRequestToOpenAI(req *geminiRequest, requestedModel string, stream boo
 						cid = fmt.Sprintf("call_%d_%d_%d", msgIdx, partIdx, callSeq)
 					}
 				}
+				contentText := serializeGeminiToolResponse(p.FunctionResponse.Response)
+				addedToolImages := 0
+				for _, rp := range p.FunctionResponse.Parts {
+					if blob := rp.effectiveInlineData(); blob != nil {
+						mime := blob.effectiveMimeType()
+						data := strings.TrimSpace(blob.Data)
+						if strings.HasPrefix(strings.ToLower(mime), "image/") && data != "" {
+							toolMedia = append(toolMedia, object{
+								"type": "image_url",
+								"image_url": object{
+									"url": fmt.Sprintf("data:%s;base64,%s", mime, data),
+								},
+							})
+							addedToolImages++
+						} else if mime != "" {
+							note := fmt.Sprintf("[Attached inline media (%s)]", mime)
+							if contentText != "" {
+								contentText += "\n" + note
+							} else {
+								contentText = note
+							}
+						}
+					} else if fd := rp.effectiveFileData(); fd != nil {
+						mime := fd.effectiveMimeType()
+						uri := fd.effectiveFileURI()
+						if uri == "" {
+							continue
+						}
+						if strings.HasPrefix(strings.ToLower(mime), "image/") {
+							toolMedia = append(toolMedia, object{
+								"type":      "image_url",
+								"image_url": object{"url": uri},
+							})
+							addedToolImages++
+						} else {
+							note := fmt.Sprintf("[Attached file (%s): %s]", mime, uri)
+							if contentText != "" {
+								contentText += "\n" + note
+							} else {
+								contentText = note
+							}
+						}
+					}
+				}
+				if strings.TrimSpace(contentText) == "" && addedToolImages > 0 {
+					contentText = "[image returned by tool — see attached image below]"
+				}
 				toolMsgs = append(toolMsgs, object{
 					"role":         "tool",
 					"tool_call_id": cid,
 					"name":         p.FunctionResponse.Name,
-					"content":      serializeGeminiToolResponse(p.FunctionResponse.Response),
+					"content":      contentText,
 				})
-			case p.InlineData != nil && strings.HasPrefix(strings.ToLower(p.InlineData.MimeType), "image/"):
+			case p.InlineData != nil && strings.HasPrefix(strings.ToLower(p.InlineData.effectiveMimeType()), "image/") && strings.TrimSpace(p.InlineData.Data) != "":
 				hasMedia = true
 				multiParts = append(multiParts, object{
 					"type": "image_url",
 					"image_url": object{
-						"url": fmt.Sprintf("data:%s;base64,%s", p.InlineData.MimeType, p.InlineData.Data),
+						"url": fmt.Sprintf("data:%s;base64,%s", p.InlineData.effectiveMimeType(), strings.TrimSpace(p.InlineData.Data)),
 					},
 				})
 			case p.InlineData != nil:
-				note := fmt.Sprintf("[Attached inline media (%s)]", p.InlineData.MimeType)
+				note := fmt.Sprintf("[Attached inline media (%s)]", p.InlineData.effectiveMimeType())
 				textParts = append(textParts, note)
 				multiParts = append(multiParts, object{"type": "text", "text": note})
-			case p.FileData != nil && strings.TrimSpace(p.FileData.FileURI) != "":
-				if strings.HasPrefix(strings.ToLower(p.FileData.MimeType), "image/") {
+			case p.FileData != nil && p.FileData.effectiveFileURI() != "":
+				mime := p.FileData.effectiveMimeType()
+				uri := p.FileData.effectiveFileURI()
+				if strings.HasPrefix(strings.ToLower(mime), "image/") {
 					hasMedia = true
 					multiParts = append(multiParts, object{
 						"type":      "image_url",
-						"image_url": object{"url": p.FileData.FileURI},
+						"image_url": object{"url": uri},
 					})
 				} else {
-					note := fmt.Sprintf("[Attached file (%s): %s]", p.FileData.MimeType, p.FileData.FileURI)
+					note := fmt.Sprintf("[Attached file (%s): %s]", mime, uri)
 					textParts = append(textParts, note)
 					multiParts = append(multiParts, object{"type": "text", "text": note})
 				}
@@ -559,13 +670,24 @@ func geminiRequestToOpenAI(req *geminiRequest, requestedModel string, stream boo
 				msg["content"] = strings.Join(textParts, "\n")
 			}
 			messages = append(messages, msg)
-		} else if hasMedia {
-			messages = append(messages, object{"role": role, "content": multiParts})
-		} else if len(textParts) > 0 {
-			messages = append(messages, object{"role": role, "content": strings.Join(textParts, "\n")})
 		}
 		if len(toolMsgs) > 0 {
 			messages = append(messages, toolMsgs...)
+			followUp := append([]any{}, multiParts...)
+			followUp = append(followUp, toolMedia...)
+			if len(followUp) > 0 {
+				if hasMedia || len(toolMedia) > 0 {
+					messages = append(messages, object{"role": "user", "content": followUp})
+				} else if len(textParts) > 0 {
+					messages = append(messages, object{"role": "user", "content": strings.Join(textParts, "\n")})
+				}
+			}
+		} else if len(toolCalls) == 0 {
+			if hasMedia {
+				messages = append(messages, object{"role": role, "content": multiParts})
+			} else if len(textParts) > 0 {
+				messages = append(messages, object{"role": role, "content": strings.Join(textParts, "\n")})
+			}
 		}
 	}
 	out["messages"] = messages

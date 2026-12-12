@@ -1,6 +1,6 @@
 # Kobashi
 
-Route Claude Code, OpenAI Codex, GitHub Copilot, WorkBuddy, and Google Antigravity through GitHub Copilot.
+Route Claude Code, OpenAI Codex, and Google Antigravity through GitHub Copilot.
 
 Kobashi is a local bridge that lets [Claude Code](https://www.anthropic.com/claude-code), [OpenAI Codex](https://openai.com/index/introducing-gpt-5-3-codex/), and the [GitHub Copilot app](https://github.com/github/app) use your existing GitHub Copilot subscription instead of separate Anthropic or OpenAI API keys. The Copilot app can keep its own GitHub login while using the account connected to Kobashi for model inference.
 
@@ -37,7 +37,7 @@ Kobashi; the upgrade never stops your active connection automatically.
 
 1. **Double-click** the app — a native Win32 window opens on Windows, or a Cocoa window on macOS
 2. **Click Not Connected** — on macOS, choose **Add GitHub account** for GitHub device authorization. After connecting, **Connected** opens the account menu. Windows retains its GitHub sign-in flow.
-3. **Toggle the clients** — enable Claude, Codex, Copilot, WorkBuddy, and/or Google Antigravity
+3. **Toggle the clients** — enable Claude, Codex, and/or Google Antigravity
 4. **Connect your clients** — Kobashi auto-configures `~/.claude/settings.json` and `~/.codex/`. Enabling Copilot registers its provider when the app is available and automatically connects eligible idle local sessions; no preselected session is required.
 
 The Go bridge intercepts API requests on localhost and forwards them to the GitHub Copilot API using your Copilot token. It manages token refresh, config injection, cleanup, and Anthropic↔OpenAI format translation automatically. The application uses only native code and operating-system libraries. The macOS GitHub page only offers device authorization. Click its GitHub URL to open your browser.
@@ -85,37 +85,6 @@ System Default or one of 13 locales: English, simplified/traditional Chinese,
 Japanese, Korean, German, French, Brazilian Portuguese, Spanish, Arabic, Hindi,
 Russian, and Vietnamese. Changes apply immediately and are saved across launches.
 **Privacy Statement** opens the bundled statement offline from the macOS app menu or Windows tray menu.
-
-### WorkBuddy
-
-Enable **WorkBuddy** in Kobashi to synchronize the active account's available
-models into `~/.workbuddy/models.json`. WorkBuddy's custom model picker shows the
-actual names such as **GPT-6.2 Astra** or **GPT-6.2 Sol**. Select the model you want in WorkBuddy. URLs, keys, supported image
-input, reasoning options, and token limits are configured by the app.
-The App Store build asks for the WorkBuddy configuration folder on first use.
-
-The catalog updates automatically while enabled, including after switching
-Kobashi accounts. Models explicitly edited in WorkBuddy and
-unrelated providers are preserved. Named models route to that exact model;
-unavailable selections report an error rather than falling back to another one.
-Kobashi is the provider, not a model: there is no Kobashi/Auto model.
-The earlier placeholder is removed automatically when its managed configuration
-is migrated. WorkBuddy's supported alias metadata maps its saved placeholder
-selection to a concrete named model. The bridge itself rejects placeholder
-requests and asks for a specific model.
-WorkBuddy's built-in Tencent models remain available. Select the actual model you
-want in WorkBuddy's model picker.
-
-The independent loopback endpoint is `http://127.0.0.1:18926/v1`
-(`18926 + N` with `--port-offset N`), with placeholder key `PROXY_MANAGED`.
-WorkBuddy uses Chat Completions. Kobashi translates Requests and Responses
-for Responses-only models, including streaming, function calls/results, images,
-and reasoning effort. Chat-compatible models keep their native route.
-
-Turning the switch off, disconnecting, or quitting restores managed entries and
-preserves later user edits. The enabled preference survives restarts. Keep
-Kobashi running; if WorkBuddy has an already-open model picker, reopen it to
-refresh its catalog. No WorkBuddy application files are modified.
 
 ### Google Antigravity
 

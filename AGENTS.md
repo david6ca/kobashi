@@ -1,6 +1,6 @@
 # Kobashi
 
-Local bridge that proxies inference for Codex, Claude Code, WorkBuddy, and Google Antigravity.
+Local bridge that proxies inference for Codex, Claude Code, and Google Antigravity.
 
 - Display name and artifacts: `Kobashi`, `Kobashi.app`, `Kobashi.exe`
 - macOS bundle ID: `com.pomegram.kobashi`
@@ -25,7 +25,6 @@ If a task requires a restart, complete everything else (including copying the bu
 
 - `18921` — Codex bridge (`~/.codex/config.toml` → `model_providers.kobashi`)
 - `18923` — Claude gateway (`~/.claude/settings.json`, Claude Desktop managed-config)
-- `18926` — WorkBuddy Chat Completions endpoint (independent toggle; explicit model IDs `kobashi/<wire-id>`, no virtual Kobashi/Auto model)
 - `18927` — Google Antigravity OAuth-preserving BYOM + CloudCode/AICode passthrough & Gemini wire endpoint (`CLOUD_CODE_URL`, `GOOGLE_GEMINI_BASE_URL`, `AICODE_ENDPOINT_URL`, `GEMINI_API_KEY`, CLI `~/.gemini/antigravity-cli/settings.json`, IDE `settings.json`, plus legacy OpenAI-compatible fallback)
 
 A port showing as busy is normal operation, not a stale process to clean up.
@@ -41,12 +40,12 @@ A port showing as busy is normal operation, not a stale process to clean up.
 
 - **Feedback:** Successful operations are silent. Bridge toggles show `Working...` in the row's status slot, then `Active` or `Paused` without shifting layout. Startup shows `Starting...` until `/api/status` reports `ready`. Keep polling errors separate from action errors (clear recovered transport errors, keep actionable errors visible). Main-screen errors temporarily replace usage details without moving account info or toggles.
 - **Theme:** Appearance (`Auto`, `Light`, `Dark`) lives in Settings, never in the main header. Brand accents use Pomegram berry pink (`#E94F76`) and coral orange (`#FF9166`) with warm tinted neutrals; status indicators remain semantic (green active, red error, neutral gray paused). Respect Reduce Transparency, Increase Contrast, and original brand artwork.
-- **Client rows:** Ordered `Codex`, `Claude Code`, `WorkBuddy`, and `Google Antigravity` (without `Bridge`). Mouse selection has no thick row border; keyboard focus remains visible.
+- **Client rows:** Ordered `Codex`, `Claude Code`, and `Google Antigravity` (without `Bridge`). Mouse selection has no thick row border; keyboard focus remains visible.
 - **macOS layout:** Solid black upper account/titlebar area (ending at y=91, no border, no app title/logo/version) and one edge-to-edge native glass lower region (`NSVisualEffectView` `.sidebar`, `.behindWindow`, transparent window background; do not stack `NSGlassEffectView` or force `darkAqua`). Settings is a borderless 32pt gear in the unified toolbar; Back uses a 16pt regular SF Symbol chevron (Escape returns to main; no Done button, no Quit link in Settings). Privacy Statement lives only in the macOS app menu. Native chrome does not mirror in RTL.
-  - Sizes: connected main `400×303`, Settings `400×220`, GitHub device setup `400×232`. Changing views preserves the window's top edge.
+  - Sizes: connected main `400×259`, Settings `400×220`, GitHub device setup `400×232`. Changing views preserves the window's top edge.
   - Margins & typography: 28pt side margins on main (24pt side/bottom in Settings and Add account, navigation glyphs at x=24, 13pt regular nav titles at y=8, 12pt body/client labels). Account label + chevron form one menu button; `NSPopover` provides native material.
   - App and menu-bar marks: two outlined circles joined by a thin line; menu-bar mark is a monochrome template with 1.5pt strokes.
-- **Windows layout:** Retains native titlebar and Win32 controls (`400×312` connected main, `400×236` Settings, 28pt account card insets, Settings heading at y=24).
+- **Windows layout:** Retains native titlebar and Win32 controls (`400×268` connected main, `400×236` Settings, 28pt account card insets, Settings heading at y=24).
 - **Account flows:** Account menu offers `Add GitHub account` (no local model entry). When no account is set up, Kobashi goes straight to the GitHub device-code login page (title at x=24, no Back chevron, Settings gear visible). GitHub setup uses device authorization only (no manual token input, no auto-launched browser, ignore late responses after cancel, back chevron in secondary states). Adding an account from a connected state preserves the active account until setup succeeds, and Back returns to the saved source.
 
 ## Build

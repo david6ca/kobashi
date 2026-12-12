@@ -10,16 +10,16 @@ import (
 	"time"
 )
 
-// WorkBuddy speaks Chat Completions, including for Responses-only Copilot models.
+// OpenAI-compatible Chat Completions clients may select Responses-only Copilot models.
 // Translate at this boundary; never replace the user's selected model with another.
-func workBuddyResponseRequest(chat object) (object, error) {
+func chatCompletionsToResponsesRequest(chat object) (object, error) {
 	input := []any{}
 	for _, value := range arr(chat["messages"]) {
 		message := obj(value)
 		role := str(message["role"])
 		if role == "tool" {
 			if str(message["tool_call_id"]) == "" {
-				return nil, errors.New("WorkBuddy tool result has no tool_call_id")
+				return nil, errors.New("Tool result has no tool_call_id")
 			}
 			output := message["content"]
 			if output == nil {
@@ -29,7 +29,7 @@ func workBuddyResponseRequest(chat object) (object, error) {
 			continue
 		}
 		if !contains([]string{"system", "developer", "user", "assistant"}, role) {
-			return nil, errors.New("Unsupported WorkBuddy message role")
+			return nil, errors.New("Unsupported message role")
 		}
 		if message["content"] != nil {
 			content := message["content"]
@@ -52,7 +52,7 @@ func workBuddyResponseRequest(chat object) (object, error) {
 						}
 						converted = append(converted, entry)
 					default:
-						return nil, errors.New("Unsupported WorkBuddy message content type")
+						return nil, errors.New("Unsupported message content type")
 					}
 				}
 				content = converted
@@ -63,7 +63,7 @@ func workBuddyResponseRequest(chat object) (object, error) {
 			c := obj(call)
 			f := obj(c["function"])
 			if str(c["id"]) == "" || str(f["name"]) == "" || str(c["type"]) != "function" {
-				return nil, errors.New("Invalid WorkBuddy function call history")
+				return nil, errors.New("Invalid function call history")
 			}
 			input = append(input, object{"type": "function_call", "call_id": c["id"], "name": f["name"], "arguments": f["arguments"]})
 		}
@@ -87,7 +87,7 @@ func workBuddyResponseRequest(chat object) (object, error) {
 		for _, tool := range tools {
 			t := obj(tool)
 			if t["type"] != "function" || str(nested(t, "function", "name")) == "" {
-				return nil, errors.New("WorkBuddy requires function tools")
+				return nil, errors.New("Responses translation requires function tools")
 			}
 			entry := clone(obj(t["function"]))
 			entry["type"] = "function"
@@ -107,19 +107,19 @@ func workBuddyResponseRequest(chat object) (object, error) {
 		if format["type"] == "json_schema" {
 			converted = clone(obj(format["json_schema"]))
 			if converted == nil {
-				return nil, errors.New("Invalid WorkBuddy JSON schema")
+				return nil, errors.New("Invalid JSON schema")
 			}
 			converted["type"] = "json_schema"
 		}
 		out["text"] = object{"format": converted}
 	}
 	if number(chat["n"]) > 1 {
-		return nil, errors.New("WorkBuddy Responses models support one completion per request")
+		return nil, errors.New("Responses models support one completion per request")
 	}
 	return out, nil
 }
 
-func workBuddyUsage(response object) object {
+func responsesUsageToChat(response object) object {
 	u := obj(response["usage"])
 	if u == nil {
 		return nil
@@ -134,7 +134,7 @@ func workBuddyUsage(response object) object {
 	return out
 }
 
-func workBuddyFinish(response object, tools bool) string {
+func responsesFinishToChat(response object, tools bool) string {
 	if response["status"] == "incomplete" {
 		if nested(response, "incomplete_details", "reason") == "content_filter" {
 			return "content_filter"
@@ -147,7 +147,7 @@ func workBuddyFinish(response object, tools bool) string {
 	return "stop"
 }
 
-func workBuddyChatResponse(response object, model string) object {
+func responsesToChatResponse(response object, model string) object {
 	if response["error"] != nil || response["status"] == "failed" {
 		return object{"error": response["error"]}
 	}
@@ -176,11 +176,11 @@ func workBuddyChatResponse(response object, model string) object {
 		message["refusal"] = refusal
 	}
 	return object{"id": response["id"], "object": "chat.completion", "created": response["created_at"], "model": model,
-		"choices": []any{object{"index": 0, "message": message, "finish_reason": workBuddyFinish(response, len(calls) > 0)}}, "usage": workBuddyUsage(response)}
+		"choices": []any{object{"index": 0, "message": message, "finish_reason": responsesFinishToChat(response, len(calls) > 0)}}, "usage": responsesUsageToChat(response)}
 }
 
-func (a *App) workBuddyResponses(w http.ResponseWriter, r *http.Request, chat object, model string) {
-	body, err := workBuddyResponseRequest(chat)
+func (a *App) chatCompletionsViaResponses(w http.ResponseWriter, r *http.Request, chat object, model string) {
+	body, err := chatCompletionsToResponsesRequest(chat)
 	if err != nil {
 		respond(w, 400, object{"error": err.Error()})
 		return
@@ -216,7 +216,7 @@ func (a *App) workBuddyResponses(w http.ResponseWriter, r *http.Request, chat ob
 			defer upstream.Body.Close()
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.Header().Set("Cache-Control", "no-cache")
-			if started, err := workBuddyChatStream(upstream.Body, w, model); err != nil && r.Context().Err() == nil {
+			if started, err := responsesToChatStream(upstream.Body, w, model); err != nil && r.Context().Err() == nil {
 				if !started {
 					respond(w, http.StatusBadGateway, object{"error": object{"code": "upstream_failure", "message": err.Error()}})
 					return
@@ -232,28 +232,28 @@ func (a *App) workBuddyResponses(w http.ResponseWriter, r *http.Request, chat ob
 			err = json.Unmarshal(data, &response)
 		}
 		if err != nil || response == nil {
-			respond(w, 502, object{"error": "Invalid WorkBuddy upstream response"})
+			respond(w, 502, object{"error": "Invalid upstream response"})
 			return
 		}
 		status := 200
 		if response["error"] != nil || response["status"] == "failed" {
 			status = 502
 		}
-		respond(w, status, workBuddyChatResponse(response, model))
+		respond(w, status, responsesToChatResponse(response, model))
 		return
 	}
 }
 
-type workBuddyStreamCall struct {
+type responsesStreamCall struct {
 	index               int
 	id, name, arguments string
 	announced           bool
 }
 
-func workBuddyChatStream(source io.Reader, w http.ResponseWriter, model string) (bool, error) {
-	terminal := errors.New("WorkBuddy response complete")
+func responsesToChatStream(source io.Reader, w http.ResponseWriter, model string) (bool, error) {
+	terminal := errors.New("response complete")
 	id, created := "chatcmpl-kobashi", time.Now().Unix()
-	calls := map[int]*workBuddyStreamCall{}
+	calls := map[int]*responsesStreamCall{}
 	texts := map[int]string{}
 	roleSent := false
 	emit := func(delta object, finish any, usage object) error {
@@ -274,7 +274,7 @@ func workBuddyChatStream(source io.Reader, w http.ResponseWriter, model string) 
 	tool := func(index int, item object, arguments string, complete bool) error {
 		call := calls[index]
 		if call == nil {
-			call = &workBuddyStreamCall{index: len(calls)}
+			call = &responsesStreamCall{index: len(calls)}
 			calls[index] = call
 		}
 		if str(item["call_id"]) != "" {
@@ -285,12 +285,12 @@ func workBuddyChatStream(source io.Reader, w http.ResponseWriter, model string) 
 		}
 		if complete {
 			if !strings.HasPrefix(arguments, call.arguments) {
-				return errors.New("WorkBuddy tool arguments changed after streaming")
+				return errors.New("Tool arguments changed after streaming")
 			}
 			arguments = strings.TrimPrefix(arguments, call.arguments)
 		}
 		if !call.announced && (call.id == "" || call.name == "") {
-			return errors.New("WorkBuddy upstream tool call is missing its identity")
+			return errors.New("Upstream tool call is missing its identity")
 		}
 		function := object{"arguments": arguments}
 		entry := object{"index": call.index, "function": function}
@@ -357,7 +357,7 @@ func workBuddyChatStream(source io.Reader, w http.ResponseWriter, model string) 
 			}
 		case "response.completed", "response.incomplete":
 			response := obj(event["response"])
-			if err := emit(object{}, workBuddyFinish(response, len(calls) > 0), workBuddyUsage(response)); err != nil {
+			if err := emit(object{}, responsesFinishToChat(response, len(calls) > 0), responsesUsageToChat(response)); err != nil {
 				return err
 			}
 			if _, err := io.WriteString(w, "data: [DONE]\n\n"); err != nil {
@@ -376,7 +376,7 @@ func workBuddyChatStream(source io.Reader, w http.ResponseWriter, model string) 
 			if detail != nil && str(detail["message"]) != "" {
 				return errors.New(str(detail["message"]))
 			}
-			return errors.New("WorkBuddy upstream inference failed")
+			return errors.New("Upstream inference failed")
 		}
 		return nil
 	})
@@ -386,5 +386,5 @@ func workBuddyChatStream(source io.Reader, w http.ResponseWriter, model string) 
 	if err != nil {
 		return roleSent, err
 	}
-	return roleSent, errors.New("WorkBuddy upstream stream ended before completion")
+	return roleSent, errors.New("Upstream stream ended before completion")
 }

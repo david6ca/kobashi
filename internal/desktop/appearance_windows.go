@@ -51,7 +51,7 @@ func themePalette(dark, high bool) palette {
 
 func (w *Window) loadArtwork() error {
 	w.artwork = map[string]image.Image{}
-	for name, data := range map[string][]byte{"github": assets.GitHub, "claude": assets.Claude, "codex": assets.Codex, "workbuddy": assets.WorkBuddy, "antigravity": assets.Antigravity} {
+	for name, data := range map[string][]byte{"github": assets.GitHub, "claude": assets.Claude, "codex": assets.Codex, "antigravity": assets.Antigravity} {
 		im, err := png.Decode(bytes.NewReader(data))
 		if err != nil {
 			return fmt.Errorf("load %s artwork: %w", name, err)
@@ -87,7 +87,7 @@ func credits(value float64) string {
 func (w *Window) contentHeight() int {
 	switch w.view {
 	case "connected":
-		return 312
+		return 268
 	case "idle", "starting":
 		return 259
 	case "settings":
@@ -584,8 +584,6 @@ func (w *Window) paintClientRow(c control, dc uintptr) {
 		p.round(10, 6, 32, 32, 8, colors.tile, colors.border)
 		if c.id == idClaude {
 			p.artwork("claude", 16, 12, 20, colors.tile, 0xd97757, true)
-		} else if c.id == idWorkBuddy {
-			p.artwork("workbuddy", 14, 10, 24, colors.tile, colors.text, false)
 		} else if c.id == idAntigravity {
 			p.artwork("antigravity", 14, 10, 24, colors.tile, colors.text, false)
 		} else {
@@ -626,7 +624,7 @@ func (w *Window) paintClientRow(c control, dc uintptr) {
 }
 
 func (w *Window) paintControl(c control, dc uintptr) {
-	if c.id == idClaude || c.id == idCodex || c.id == idWorkBuddy || c.id == idAntigravity {
+	if c.id == idClaude || c.id == idCodex || c.id == idAntigravity {
 		w.paintClientRow(c, dc)
 		return
 	}
@@ -798,7 +796,7 @@ func (w *Window) paintControl(c control, dc uintptr) {
 			x, y, right, bottom := 2, 2, c.w-2, c.h-2
 			if c.id == idStartup || c.id == idTray {
 				x, y, right, bottom = c.w-32, 2, c.w-4, 30
-			} else if c.id == idClaude || c.id == idCodex || c.id == idWorkBuddy || c.id == idAntigravity {
+			} else if c.id == idClaude || c.id == idCodex || c.id == idAntigravity {
 				x, y, right, bottom = c.w-59, 6, c.w-7, 38
 			}
 			r := rect{int32(p.s(x)), int32(p.s(y)), int32(p.s(right)), int32(p.s(bottom))}

@@ -40,7 +40,6 @@ type session struct {
 	Username    string    `json:"username"`
 	Codex       bool      `json:"codexEnabled"`
 	Claude      bool      `json:"claudeEnabled"`
-	WorkBuddy   bool      `json:"workbuddyEnabled"`
 	Antigravity bool      `json:"antigravityEnabled"`
 	Method      string    `json:"authMethod"`
 	Accounts    []account `json:"accounts,omitempty"`
@@ -90,7 +89,6 @@ type App struct {
 	stopOnce                      sync.Once
 	stopError                     error
 	watchOnce                     sync.Once
-	workBuddyWatchOnce            sync.Once
 	antigravityWatchOnce          sync.Once
 	closed                        chan struct{}
 	antigravityCC                 *antigravityCloudCodeClient
@@ -173,9 +171,6 @@ func New(options Options) (*App, error) {
 }
 func (a *App) ControlToken() string { return a.options.ControlToken }
 func (a *App) ControlURL() string   { return fmt.Sprintf("http://127.0.0.1:%d", a.options.Ports.Control) }
-func (a *App) WorkBuddyURL() string {
-	return fmt.Sprintf("http://127.0.0.1:%d/v1", a.options.Ports.Codex+5)
-}
 func (a *App) AntigravityURL() string {
 	return fmt.Sprintf("http://127.0.0.1:%d", a.options.Ports.Codex+6)
 }
@@ -204,8 +199,8 @@ func (a *App) clearSourceError(source string) {
 	a.mu.Unlock()
 }
 func (a *App) Start() error {
-	handlers := []http.Handler{http.HandlerFunc(a.codex), http.HandlerFunc(a.control), http.HandlerFunc(a.claude), http.HandlerFunc(a.workBuddy), http.HandlerFunc(a.antigravity)}
-	ports := []int{a.options.Ports.Codex, a.options.Ports.Control, a.options.Ports.Claude, a.options.Ports.Codex + 5, a.options.Ports.Codex + 6}
+	handlers := []http.Handler{http.HandlerFunc(a.codex), http.HandlerFunc(a.control), http.HandlerFunc(a.claude), http.HandlerFunc(a.antigravity)}
+	ports := []int{a.options.Ports.Codex, a.options.Ports.Control, a.options.Ports.Claude, a.options.Ports.Codex + 6}
 	listeners := []net.Listener{}
 	for _, port := range ports {
 		listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
@@ -232,7 +227,6 @@ func (a *App) Start() error {
 	}
 	a.wg.Add(1)
 	go func() { defer a.wg.Done(); a.initialize() }()
-	a.startWorkBuddyWatcher()
 	a.startAntigravityWatcher()
 	return nil
 }
@@ -315,11 +309,6 @@ func (a *App) initialize() {
 	if saved.Claude {
 		if err = a.injectClaude(); err != nil {
 			a.report(err)
-		}
-	}
-	if saved.WorkBuddy {
-		if err = a.injectWorkBuddy(); err != nil {
-			a.reportSource("workbuddy", err)
 		}
 	}
 	if saved.Antigravity {
@@ -411,9 +400,6 @@ func (a *App) Stop() error {
 		if state.Claude {
 			result = errors.Join(result, a.restoreClaude())
 		}
-		if state.WorkBuddy {
-			result = errors.Join(result, a.restoreWorkBuddy())
-		}
 		if state.Antigravity {
 			result = errors.Join(result, a.restoreAntigravity())
 		}
@@ -426,6 +412,10 @@ func (a *App) Stop() error {
 	return a.stopError
 }
 func (a *App) snapshot() session  { a.mu.RLock(); defer a.mu.RUnlock(); return a.state }
+func (a *App) clientStates() object {
+	s := a.snapshot()
+	return object{"codexEnabled": s.Codex, "claudeEnabled": s.Claude, "antigravityEnabled": s.Antigravity}
+}
 func (a *App) saveSession() error { return writeJSON(a.path("session.json"), a.snapshot()) }
 func (a *App) disconnect() error {
 	return a.disconnectAccounts(savedAccounts(a.snapshot()))
@@ -442,9 +432,6 @@ func (a *App) disconnectAccounts(accounts []account) error {
 	}
 	if state.Claude {
 		err = errors.Join(err, a.restoreClaude())
-	}
-	if state.WorkBuddy {
-		err = errors.Join(err, a.restoreWorkBuddy())
 	}
 	if state.Antigravity {
 		err = errors.Join(err, a.restoreAntigravity())
@@ -674,7 +661,6 @@ func (a *App) control(w http.ResponseWriter, r *http.Request) {
 			a.mu.RLock()
 			s := a.state
 			status := object{"ready": a.ready, "connected": s.active(), "username": s.Username, "authMethod": s.Method, "codexEnabled": s.Codex, "claudeEnabled": s.Claude,
-				"workbuddyEnabled": s.WorkBuddy, "workbuddyURL": a.WorkBuddyURL(),
 				"antigravityEnabled": s.Antigravity, "antigravityURL": a.AntigravityURL(),
 				"version": a.options.Version, "error": a.lastError, "lastEffort": a.lastEffort, "usage": a.usage, "appearance": a.appearance, "language": a.language}
 			status["accounts"] = publicAccounts(s)
@@ -803,9 +789,6 @@ func (a *App) control(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			result, err = a.pollLogin(r.Context(), str(body["device_code"]))
 		}
-	case "/api/toggle-workbuddy":
-		err = a.toggleWorkBuddy()
-		result = a.clientStates()
 	case "/api/toggle-antigravity":
 		err = a.toggleAntigravity()
 		result = a.clientStates()

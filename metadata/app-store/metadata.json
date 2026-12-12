@@ -2,7 +2,7 @@
   "status": "app_store_connect_draft",
   "productName": "Kobashi",
   "platform": "MAC_OS",
-  "version": "1.1",
+  "version": "1.2",
   "bundleId": "com.pomegram.modelbridge",
   "primaryCategoryRecommendation": "DEVELOPER_TOOLS",
   "supportURL": "https://kobashi-ev3.pages.dev/en/support/",
@@ -11,10 +11,10 @@
     "en-US": {
       "productLocale": "en",
       "name": "Kobashi",
-      "subtitle": "One source for coding tools",
-      "promotionalText": "One source. Your coding tools.",
-      "description": "Connect Claude Code, Codex and GitHub Copilot to a source you choose. Manage saved accounts, switch sources and control each client in one native window.\n\nRequires macOS 13 or later. Local models require an Apple Silicon Mac with macOS 15 or later, enough memory and storage, and an initial download. Local inference needs no Copilot subscription. GitHub Copilot mode requires an eligible account and uses its allowance; requests are processed by GitHub Copilot and its model providers. Clients must be installed separately. Kobashi is an independent product.",
-      "keywords": "ai,coding,developer,local,model,assistant,workflow,tools,offline",
+      "subtitle": "Best harness for Copilot AI",
+      "promotionalText": "Use the best harness for your GitHub Copilot models.",
+      "description": "Use the best harness for your GitHub Copilot models. Kobashi connects OpenAI Codex, Claude Code, and Google Antigravity directly to the models your GitHub Copilot subscription already includes — manage saved accounts and toggle each client independently in one native macOS window.\n\nRequires macOS 13 or later and an eligible GitHub Copilot account. Requests use your account allowance and are processed by GitHub Copilot and its model providers. Coding clients must be installed separately. Kobashi is an independent product.",
+      "keywords": "ai,coding,developer,copilot,claude,codex,antigravity,harness,workflow,tools",
       "screenshotCaptions": [
         "One source. Your coding tools.",
         "Your language. Your workflow."
@@ -29,10 +29,10 @@
     "zh-Hans": {
       "productLocale": "zh-Hans",
       "name": "Kobashi",
-      "subtitle": "连接你的编程工具",
-      "promotionalText": "一个来源，连接编程工具",
-      "description": "为 Claude Code、Codex 和 GitHub Copilot 选择推理来源。在一个原生窗口中管理账号、切换来源，独立控制各客户端。\n\n需要 macOS 13 或更新版本。本地模型需要 Apple Silicon Mac、macOS 15 或更新版本、足够内存与存储，并需首次下载；本地推理不需要 Copilot 订阅。GitHub Copilot 模式需要有权限的账号，使用该账号额度，请求由 GitHub Copilot 及其模型服务商处理。客户端需另行安装。Kobashi 是独立产品。",
-      "keywords": "AI,编程,开发,本地模型,助手,工具,离线",
+      "subtitle": "Copilot 模型最佳编程工具桥接",
+      "promotionalText": "为你的 GitHub Copilot 模型匹配最佳编程工具。",
+      "description": "为你的 GitHub Copilot 模型匹配最佳编程工具。Kobashi 将 Codex、Claude Code 与 Google Antigravity 直接连接到 GitHub Copilot 订阅所提供的对应模型家族——在一个原生 macOS 窗口中管理账号并独立开关每个客户端。\n\n需要 macOS 13 或更新版本及有权限的 GitHub Copilot 账号。请求使用该账号额度，由 GitHub Copilot 及其模型服务商处理。编程客户端需另行安装。Kobashi 是独立产品。",
+      "keywords": "AI,编程,开发,Copilot,Claude,Codex,工具,桥接,代码,工作流",
       "screenshotCaptions": [
         "一个来源，连接编程工具",
         "你的语言，你的工作方式"
@@ -47,10 +47,10 @@
     "zh-Hant": {
       "productLocale": "zh-Hant",
       "name": "Kobashi",
-      "subtitle": "連接你的程式工具",
-      "promotionalText": "一個來源，連接程式工具",
-      "description": "為 Claude Code、Codex 和 GitHub Copilot 選擇推理來源。在一個原生視窗中管理帳號、切換來源，獨立控制各用戶端。\n\n需要 macOS 13 或以上版本。本機模型需要 Apple Silicon Mac、macOS 15 或以上版本、足夠記憶體與儲存空間，並需首次下載；本機推理不需要 Copilot 訂閱。GitHub Copilot 模式需要具權限的帳號，使用該帳號額度，請求由 GitHub Copilot 及其模型服務商處理。用戶端需另行安裝。Kobashi 是獨立產品。",
-      "keywords": "AI,程式開發,本機模型,助理,工具,離線",
+      "subtitle": "Copilot 模型最佳程式工具橋接",
+      "promotionalText": "為你的 GitHub Copilot 模型搭配最佳程式開發工具。",
+      "description": "為你的 GitHub Copilot 模型搭配最佳程式開發工具。Kobashi 將 Codex、Claude Code 與 Google Antigravity 直接連接到 GitHub Copilot 訂閱提供的對應模型家族——在一個原生 macOS 視窗中管理帳號並獨立切換各個用戶端。\n\n需要 macOS 13 或以上版本及具權限的 GitHub Copilot 帳號。請求使用該帳號額度，由 GitHub Copilot 及其模型服務商處理。用戶端需另行安裝。Kobashi 是獨立產品。",
+      "keywords": "AI,程式開發,Copilot,Claude,Codex,工具,橋接,程式碼,工作流程",
       "screenshotCaptions": [
         "一個來源，連接程式工具",
         "你的語言，你的工作方式"
@@ -64,11 +64,11 @@
     },
     "ja": {
       "productLocale": "ja",
-      "name": "Kobashi",
-      "subtitle": "開発ツールをひとつのソースで",
-      "promotionalText": "ひとつのソースで開発ツールを",
-      "description": "Claude Code、Codex、GitHub Copilot を選んだ推論ソースに接続。ネイティブなウインドウでアカウントを管理し、ソースの切り替えと各クライアントの操作を行えます。\n\nmacOS 13 以降が必要です。ローカルモデルには Apple Silicon Mac、macOS 15 以降、十分なメモリとストレージ、初回ダウンロードが必要です。ローカル推論に Copilot 契約は不要です。GitHub Copilot モードには利用可能なアカウントが必要で、その利用枠を使い、GitHub Copilot とモデル提供者が処理します。クライアントは別途インストールしてください。Kobashi は独立した製品です。",
-      "keywords": "AI,開発,コーディング,ローカルモデル,ツール,オフライン",
+      "name": "Kobashi コバシ",
+      "subtitle": "Copilotモデルに最適な開発環境を",
+      "promotionalText": "GitHub Copilotのモデルを最適な開発ツールで使おう。",
+      "description": "GitHub Copilot のモデルを最適な開発ツールで活用。Kobashi は Codex、Claude Code、Google Antigravity を GitHub Copilot サブスクリプションに含まれる各モデルファミリーへ直接接続します。ネイティブな macOS ウインドウでアカウント管理と各クライアントの切り替えを完結できます。\n\nmacOS 13 以降および利用可能な GitHub Copilot アカウントが必要です。リクエストはアカウントの利用枠を使用し、GitHub Copilot とモデル提供者が処理します。クライアントは別途インストールしてください。Kobashi は独立した製品です。",
+      "keywords": "AI,開発,コーディング,Copilot,Claude,Codex,ツール,ブリッジ",
       "screenshotCaptions": [
         "ひとつのソースで開発ツールを",
         "いつもの言語で、いつもの開発を"
@@ -83,10 +83,10 @@
     "ko": {
       "productLocale": "ko",
       "name": "Kobashi",
-      "subtitle": "코딩 도구를 하나의 소스로",
-      "promotionalText": "하나의 소스로 코딩 도구 연결",
-      "description": "Claude Code, Codex, GitHub Copilot을 선택한 추론 소스에 연결하세요. 하나의 네이티브 창에서 계정을 관리하고 소스를 전환하며 각 클라이언트를 제어할 수 있습니다.\n\nmacOS 13 이상이 필요합니다. 로컬 모델은 Apple Silicon Mac, macOS 15 이상, 충분한 메모리와 저장 공간, 최초 다운로드가 필요합니다. 로컬 추론에는 Copilot 구독이 필요하지 않습니다. GitHub Copilot 모드는 사용 가능한 계정과 그 사용량 한도를 사용하며 GitHub Copilot 및 모델 제공업체가 요청을 처리합니다. 클라이언트는 별도 설치해야 합니다. Kobashi는 독립 제품입니다.",
-      "keywords": "AI,코딩,개발,로컬모델,도구,오프라인",
+      "subtitle": "Copilot 모델에 딱 맞는 개발 도구",
+      "promotionalText": "GitHub Copilot 모델에 가장 잘 맞는 개발 도구를 사용하세요.",
+      "description": "GitHub Copilot 모델에 가장 잘 맞는 개발 도구를 사용하세요. Kobashi는 Codex, Claude Code, Google Antigravity를 GitHub Copilot 구독이 제공하는 각 모델군에 직접 연결합니다. 하나의 네이티브 macOS 창에서 계정을 관리하고 각 클라이언트를 독립적으로 제어하세요.\n\nmacOS 13 이상과 사용 가능한 GitHub Copilot 계정이 필요합니다. 요청은 계정 사용량 한도를 사용하며 GitHub Copilot 및 모델 제공업체가 처리합니다. 클라이언트는 별도로 설치해야 합니다. Kobashi는 독립 제품입니다.",
+      "keywords": "AI,코딩,개발,Copilot,Claude,Codex,도구,브리지,워크플로우",
       "screenshotCaptions": [
         "하나의 소스로 코딩 도구 연결",
         "나의 언어로 작업하기"
@@ -101,10 +101,10 @@
     "de-DE": {
       "productLocale": "de",
       "name": "Kobashi",
-      "subtitle": "Eine Quelle für Coding-Tools",
-      "promotionalText": "Eine Quelle. Ihre Coding-Tools.",
-      "description": "Verbinden Sie Claude Code, Codex und GitHub Copilot mit einer Quelle Ihrer Wahl. Verwalten Sie Konten, wechseln Sie Quellen und steuern Sie die Clients in einem nativen Fenster.\n\nErfordert macOS 13 oder neuer. Lokale Modelle benötigen einen Apple Silicon Mac mit macOS 15 oder neuer, ausreichend Speicher und einen ersten Download. Lokale Inferenz benötigt kein Copilot-Abo. GitHub-Copilot-Modus erfordert ein berechtigtes Konto und nutzt dessen Kontingent; GitHub Copilot und Modellanbieter verarbeiten die Anfragen. Clients separat installieren. Kobashi ist unabhängig.",
-      "keywords": "ki,programmieren,entwickler,lokal,modell,assistent,workflow,tools,offline",
+      "subtitle": "Bestes Tool für Copilot-AI",
+      "promotionalText": "Nutzen Sie das beste Tool für Ihre GitHub-Copilot-Modelle.",
+      "description": "Nutzen Sie das beste Tool für Ihre GitHub-Copilot-Modelle. Kobashi verbindet Codex, Claude Code und Google Antigravity direkt mit den Modellen Ihres GitHub-Copilot-Abonnements — verwalten Sie Konten und steuern Sie jeden Client unabhängig in einem nativen macOS-Fenster.\n\nErfordert macOS 13 oder neuer und ein berechtigtes GitHub-Copilot-Konto. Anfragen nutzen Ihr Kontingent und werden von GitHub Copilot und seinen Modellanbietern verarbeitet. Clients müssen separat installiert werden. Kobashi ist ein unabhängiges Produkt.",
+      "keywords": "ki,programmieren,entwickler,copilot,claude,codex,workflow,tools,bridge",
       "screenshotCaptions": [
         "Eine Quelle. Ihre Coding-Tools.",
         "Ihre Sprache. Ihr Workflow."
@@ -119,10 +119,10 @@
     "fr-FR": {
       "productLocale": "fr",
       "name": "Kobashi",
-      "subtitle": "Une source pour vos outils",
-      "promotionalText": "Une source. Vos outils de code.",
-      "description": "Connectez Claude Code, Codex et GitHub Copilot à la source de votre choix. Gérez les comptes, changez de source et contrôlez chaque client dans une fenêtre native.\n\nNécessite macOS 13 ou ultérieur. Les modèles locaux exigent un Mac Apple Silicon avec macOS 15 ou ultérieur, assez de mémoire et de stockage, et un téléchargement initial. Aucun abonnement Copilot n’est nécessaire en local. Le mode GitHub Copilot exige un compte éligible et utilise son quota ; GitHub Copilot et ses fournisseurs traitent les requêtes. Les clients s’installent séparément. Kobashi est indépendant.",
-      "keywords": "ia,code,développement,local,modèle,assistant,outils,hors ligne",
+      "subtitle": "Le meilleur outil pour Copilot",
+      "promotionalText": "Utilisez le meilleur outil pour vos modèles GitHub Copilot.",
+      "description": "Utilisez le meilleur outil pour vos modèles GitHub Copilot. Kobashi connecte Codex, Claude Code et Google Antigravity directement aux modèles inclus dans votre abonnement GitHub Copilot — gérez vos comptes et contrôlez chaque client indépendamment dans une fenêtre macOS native.\n\nNécessite macOS 13 ou ultérieur et un compte GitHub Copilot éligible. Les requêtes utilisent votre quota et sont traitées par GitHub Copilot et ses fournisseurs. Les clients s’installent séparément. Kobashi est un produit indépendant.",
+      "keywords": "ia,code,développement,copilot,claude,codex,outils,workflow,bridge",
       "screenshotCaptions": [
         "Une source. Vos outils de code.",
         "Votre langue. Votre façon de coder."
@@ -137,10 +137,10 @@
     "pt-BR": {
       "productLocale": "pt-BR",
       "name": "Kobashi",
-      "subtitle": "Uma fonte para programar",
-      "promotionalText": "Uma fonte. Suas ferramentas.",
-      "description": "Conecte Claude Code, Codex e GitHub Copilot à fonte que você escolher. Gerencie contas, alterne fontes e controle cada cliente em uma janela nativa.\n\nRequer macOS 13 ou posterior. Modelos locais exigem Mac com Apple Silicon, macOS 15 ou posterior, memória e espaço suficientes e um download inicial. A inferência local não exige assinatura Copilot. O modo GitHub Copilot exige conta elegível e usa sua cota; GitHub Copilot e os provedores processam as solicitações. Instale os clientes separadamente. Kobashi é independente.",
-      "keywords": "ia,código,desenvolvedor,local,modelo,assistente,ferramentas,offline",
+      "subtitle": "Melhor app para Copilot AI",
+      "promotionalText": "Use a melhor ferramenta para seus modelos do GitHub Copilot.",
+      "description": "Use a melhor ferramenta para seus modelos do GitHub Copilot. O Kobashi conecta Codex, Claude Code e Google Antigravity diretamente aos modelos incluídos na sua assinatura do GitHub Copilot — gerencie contas e controle cada cliente separadamente em uma janela nativa do macOS.\n\nRequer macOS 13 ou posterior e uma conta elegível do GitHub Copilot. As solicitações usam sua cota e são processadas pelo GitHub Copilot e seus provedores. Instale os clientes separadamente. Kobashi é um produto independente.",
+      "keywords": "ia,código,desenvolvedor,copilot,claude,codex,ferramentas,workflow,bridge",
       "screenshotCaptions": [
         "Uma fonte. Suas ferramentas.",
         "Seu idioma. Seu fluxo de trabalho."
@@ -155,10 +155,10 @@
     "es-ES": {
       "productLocale": "es",
       "name": "Kobashi",
-      "subtitle": "Una fuente para programar",
-      "promotionalText": "Una fuente. Tus herramientas.",
-      "description": "Conecta Claude Code, Codex y GitHub Copilot a la fuente que elijas. Gestiona cuentas, cambia de fuente y controla cada cliente en una ventana nativa.\n\nRequiere macOS 13 o posterior. Los modelos locales necesitan un Mac con Apple Silicon, macOS 15 o posterior, memoria y espacio suficientes y una descarga inicial. La inferencia local no requiere suscripción a Copilot. El modo GitHub Copilot requiere una cuenta válida y usa su cuota; GitHub Copilot y sus proveedores procesan las solicitudes. Instala los clientes por separado. Kobashi es independiente.",
-      "keywords": "ia,código,desarrollo,local,modelo,asistente,herramientas,sin conexión",
+      "subtitle": "El mejor entorno para Copilot",
+      "promotionalText": "Usa la mejor herramienta para tus modelos de GitHub Copilot.",
+      "description": "Usa la mejor herramienta para tus modelos de GitHub Copilot. Kobashi conecta Codex, Claude Code y Google Antigravity directamente a los modelos incluidos en tu suscripción de GitHub Copilot: gestiona cuentas y controla cada cliente por separado en una ventana nativa de macOS.\n\nRequiere macOS 13 o posterior y una cuenta válida de GitHub Copilot. Las solicitudes usan tu cuota y las procesan GitHub Copilot y sus proveedores. Instala los clientes por separado. Kobashi es un producto independiente.",
+      "keywords": "ia,código,desarrollo,copilot,claude,codex,herramientas,workflow,bridge",
       "screenshotCaptions": [
         "Una fuente. Tus herramientas.",
         "Tu idioma. Tu forma de trabajar."
@@ -173,10 +173,10 @@
     "ar-SA": {
       "productLocale": "ar",
       "name": "Kobashi",
-      "subtitle": "مصدر واحد لأدوات البرمجة",
-      "promotionalText": "مصدر واحد لأدوات البرمجة",
-      "description": "اربط Claude Code وCodex وGitHub Copilot بمصدر تختاره. أدر الحسابات وبدّل المصادر وتحكم بكل عميل في نافذة أصلية واحدة.\n\nيتطلب macOS 13 أو أحدث. تتطلب النماذج المحلية Mac بمعالج Apple Silicon وmacOS 15 أو أحدث وذاكرة ومساحة كافيتين وتنزيلًا أوليًا. لا يتطلب الاستدلال المحلي اشتراك Copilot. يتطلب وضع GitHub Copilot حسابًا مؤهلًا ويستخدم حصته؛ يعالج GitHub Copilot ومزودو النماذج الطلبات. تُثبّت تطبيقات العملاء بشكل منفصل. Kobashi منتج مستقل.",
-      "keywords": "ذكاء اصطناعي,برمجة,تطوير,محلي,نموذج,مساعد,أدوات",
+      "subtitle": "أفضل أداة لنماذج Copilot",
+      "promotionalText": "استخدم أفضل أداة برمجة لنماذج GitHub Copilot الخاصة بك.",
+      "description": "استخدم أفضل أداة برمجة لنماذج GitHub Copilot الخاصة بك. يربط Kobashi كلاً من Codex وClaude Code وGoogle Antigravity مباشرة بالنماذج المشمولة في اشتراك GitHub Copilot — أدر الحسابات وتحكم بكل عميل بشكل مستقل في نافذة macOS أصلية واحدة.\n\nيتطلب macOS 13 أو أحدث وحساب GitHub Copilot مؤهلًا. تستخدم الطلبات حصتك ويعالجها GitHub Copilot ومزودو النماذج. تُثبّت تطبيقات العملاء بشكل منفصل. Kobashi منتج مستقل.",
+      "keywords": "ذكاء اصطناعي,برمجة,تطوير,Copilot,Claude,Codex,أدوات,سير عمل",
       "screenshotCaptions": [
         "مصدر واحد لأدوات البرمجة",
         "لغتك. أسلوب عملك."
@@ -191,10 +191,10 @@
     "hi": {
       "productLocale": "hi",
       "name": "Kobashi",
-      "subtitle": "कोडिंग टूल के लिए एक स्रोत",
-      "promotionalText": "एक स्रोत। आपके कोडिंग टूल।",
-      "description": "Claude Code, Codex और GitHub Copilot को अपने चुने स्रोत से जोड़ें। एक नेटिव विंडो में खाते सँभालें, स्रोत बदलें और हर क्लाइंट नियंत्रित करें।\n\nmacOS 13 या नया चाहिए। स्थानीय मॉडल के लिए Apple Silicon Mac, macOS 15 या नया, पर्याप्त मेमोरी व स्टोरेज और पहला डाउनलोड चाहिए। स्थानीय अनुमान के लिए Copilot सदस्यता नहीं चाहिए। GitHub Copilot मोड को पात्र खाता चाहिए और उसी का कोटा लगता है; GitHub Copilot और मॉडल प्रदाता अनुरोध संसाधित करते हैं। क्लाइंट अलग इंस्टॉल करें। Kobashi स्वतंत्र उत्पाद है।",
-      "keywords": "ai,कोडिंग,डेवलपर,स्थानीय,मॉडल,सहायक,टूल,ऑफलाइन",
+      "subtitle": "Copilot AI का श्रेष्ठ टूल",
+      "promotionalText": "अपने GitHub Copilot मॉडल के लिए सबसे उपयुक्त कोडिंग टूल चुनें।",
+      "description": "अपने GitHub Copilot मॉडल के लिए सबसे उपयुक्त कोडिंग टूल चुनें। Kobashi सीधे Codex, Claude Code और Google Antigravity को आपकी GitHub Copilot सदस्यता में शामिल मॉडल से जोड़ता है — एक नेटिव macOS विंडो में खाते प्रबंधित करें और प्रत्येक क्लाइंट को अलग से नियंत्रित करें।\n\nmacOS 13 या नया और पात्र GitHub Copilot खाता आवश्यक है। अनुरोध आपके खाते के कोटा का उपयोग करते हैं और GitHub Copilot तथा मॉडल प्रदाताओं द्वारा संसाधित होते हैं। क्लाइंट अलग से इंस्टॉल करें। Kobashi एक स्वतंत्र उत्पाद है।",
+      "keywords": "ai,कोडिंग,डेवलपर,copilot,claude,codex,टूल,वर्कफ़्लो,ब्रिज",
       "screenshotCaptions": [
         "एक स्रोत। आपके कोडिंग टूल।",
         "आपकी भाषा। आपका काम।"
@@ -209,10 +209,10 @@
     "ru": {
       "productLocale": "ru",
       "name": "Kobashi",
-      "subtitle": "Один источник для инструментов",
-      "promotionalText": "Один источник для инструментов",
-      "description": "Подключайте Claude Code, Codex и GitHub Copilot к выбранному источнику. Управляйте аккаунтами, переключайте источники и настраивайте клиентов в одном нативном окне.\n\nТребуется macOS 13 или новее. Для локальных моделей нужен Mac с Apple Silicon, macOS 15 или новее, достаточно памяти и места, а также первоначальная загрузка. Локальная работа не требует подписки Copilot. Режим GitHub Copilot требует подходящего аккаунта и использует его лимит; запросы обрабатывают GitHub Copilot и поставщики моделей. Клиенты устанавливаются отдельно. Kobashi — независимый продукт.",
-      "keywords": "ии,код,разработка,локальный,модель,помощник,инструменты,офлайн",
+      "subtitle": "Лучшие клиенты для Copilot AI",
+      "promotionalText": "Используйте лучший инструмент для ваших моделей GitHub Copilot.",
+      "description": "Используйте лучший инструмент для ваших моделей GitHub Copilot. Kobashi подключает Codex, Claude Code и Google Antigravity напрямую к моделям вашей подписки GitHub Copilot — управляйте аккаунтами и включайте каждый клиент отдельно в одном нативном окне macOS.\n\nТребуется macOS 13 или новее и подходящий аккаунт GitHub Copilot. Запросы используют ваш лимит и обрабатываются GitHub Copilot и поставщиками моделей. Клиенты устанавливаются отдельно. Kobashi — независимый продукт.",
+      "keywords": "ии,код,разработка,copilot,claude,codex,инструменты,мост,воркфлоу",
       "screenshotCaptions": [
         "Один источник для инструментов",
         "Ваш язык. Ваш рабочий процесс."
@@ -227,10 +227,10 @@
     "vi": {
       "productLocale": "vi",
       "name": "Kobashi",
-      "subtitle": "Nguồn cho công cụ lập trình",
-      "promotionalText": "Một nguồn cho công cụ lập trình",
-      "description": "Kết nối Claude Code, Codex và GitHub Copilot với nguồn bạn chọn. Quản lý tài khoản, chuyển nguồn và điều khiển từng ứng dụng khách trong một cửa sổ gốc.\n\nCần macOS 13 trở lên. Mô hình cục bộ cần Mac Apple Silicon, macOS 15 trở lên, đủ bộ nhớ và dung lượng, cùng lượt tải đầu tiên. Suy luận cục bộ không cần đăng ký Copilot. Chế độ GitHub Copilot cần tài khoản đủ điều kiện và dùng hạn mức của tài khoản; GitHub Copilot và nhà cung cấp mô hình xử lý yêu cầu. Cài riêng các ứng dụng khách. Kobashi là sản phẩm độc lập.",
-      "keywords": "ai,lập trình,phát triển,cục bộ,mô hình,trợ lý,công cụ,ngoại tuyến",
+      "subtitle": "Công cụ tốt nhất cho Copilot",
+      "promotionalText": "Dùng đúng công cụ tốt nhất cho các mô hình GitHub Copilot của bạn.",
+      "description": "Dùng đúng công cụ tốt nhất cho các mô hình GitHub Copilot của bạn. Kobashi kết nối trực tiếp Codex, Claude Code và Google Antigravity với các mô hình có sẵn trong gói GitHub Copilot — quản lý tài khoản và bật tắt từng ứng dụng khách độc lập trong một cửa sổ macOS gốc.\n\nCần macOS 13 trở lên và tài khoản GitHub Copilot đủ điều kiện. Yêu cầu sử dụng hạn mức của tài khoản và được GitHub Copilot cùng các nhà cung cấp mô hình xử lý. Cài đặt riêng các ứng dụng khách. Kobashi là sản phẩm độc lập.",
+      "keywords": "ai,lập trình,phát triển,copilot,claude,codex,công cụ,cầu nối,quy trình",
       "screenshotCaptions": [
         "Một nguồn cho công cụ lập trình",
         "Ngôn ngữ của bạn. Cách làm của bạn."
