@@ -3,7 +3,7 @@ Never installs the candidate, launches the ordinary app, or uploads a build.
 """
 import argparse,json,os,plistlib,shutil,subprocess
 from pathlib import Path
-p=argparse.ArgumentParser();p.add_argument('--output',required=True);p.add_argument('--team',required=True);p.add_argument('--build',default='1');p.add_argument('--resume',action='store_true');p.add_argument('--unsigned',action='store_true');a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--output',required=True);p.add_argument('--team',required=True);p.add_argument('--build',default='1');p.add_argument('--resume',action='store_true');p.add_argument('--unsigned',action='store_true');p.add_argument('--profile',default='');a=p.parse_args()
 root=Path(__file__).resolve().parents[1];output=Path(a.output).resolve()
 if output==root or root in output.parents:raise SystemExit('App Store build output must be outside the checkout')
 output.mkdir(parents=True,exist_ok=True);source=output/'source'
@@ -32,10 +32,22 @@ if a.unsigned:
     subprocess.run(['/usr/bin/codesign','--force','--sign','-','--entitlements',str(store/'Kobashi.entitlements'),str(app)],check=True)
 else:
     export=output/'export'
-    options={'method':'app-store-connect','destination':'export','signingStyle':'automatic','teamID':a.team,'manageAppVersionAndBuildNumber':False,'uploadSymbols':True}
+    profile=a.profile
+    if not profile:
+        identities=subprocess.run(['/usr/bin/security','find-identity','-v'],capture_output=True,text=True).stdout
+        if 'Apple Distribution:' in identities and '3rd Party Mac Developer Installer:' in identities:
+            for d in [Path.home()/'Library/Developer/Xcode/UserData/Provisioning Profiles',Path.home()/'Library/MobileDevice/Provisioning Profiles']:
+                if d.exists() and any('Kobashi Mac App Store Local Distribution' in f.read_bytes().decode('latin1',errors='ignore') for f in d.glob('*.provisionprofile')):
+                    profile='Kobashi Mac App Store Local Distribution';break
+    if profile:
+        options={'method':'app-store-connect','destination':'export','signingStyle':'manual','teamID':a.team,'signingCertificate':'Apple Distribution','installerSigningCertificate':'3rd Party Mac Developer Installer','provisioningProfiles':{'com.pomegram.modelbridge':profile},'manageAppVersionAndBuildNumber':False,'uploadSymbols':True}
+        export_cmd=['xcodebuild','-exportArchive','-archivePath',str(archive),'-exportPath',str(export),'-exportOptionsPlist',str(output/'ExportOptions.plist')]
+    else:
+        options={'method':'app-store-connect','destination':'export','signingStyle':'automatic','teamID':a.team,'manageAppVersionAndBuildNumber':False,'uploadSymbols':True}
+        export_cmd=['xcodebuild','-exportArchive','-archivePath',str(archive),'-exportPath',str(export),'-exportOptionsPlist',str(output/'ExportOptions.plist'),'-allowProvisioningUpdates']
     with (output/'ExportOptions.plist').open('wb') as f:plistlib.dump(options,f)
     with (output/'export.log').open('w') as log:
-        subprocess.run(['xcodebuild','-exportArchive','-archivePath',str(archive),'-exportPath',str(export),'-exportOptionsPlist',str(output/'ExportOptions.plist'),'-allowProvisioningUpdates'],stdout=log,stderr=subprocess.STDOUT,check=True)
+        subprocess.run(export_cmd,stdout=log,stderr=subprocess.STDOUT,check=True)
 subprocess.run(['/usr/bin/codesign','--verify','--deep','--strict',str(app)],check=True)
 subprocess.run([str(app/'Contents/MacOS/Kobashi'),'--store-self-test'],check=True,timeout=120)
 commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
