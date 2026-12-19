@@ -1,6 +1,6 @@
 # Kobashi
 
-Route Claude Code, OpenAI Codex, and Google Antigravity through GitHub Copilot.
+Route Claude Code, OpenAI Codex, Google Antigravity, and Freefall through GitHub Copilot.
 
 Kobashi is a local bridge that lets [Claude Code](https://www.anthropic.com/claude-code), [OpenAI Codex](https://openai.com/index/introducing-gpt-5-3-codex/), and the [GitHub Copilot app](https://github.com/github/app) use your existing GitHub Copilot subscription instead of separate Anthropic or OpenAI API keys. The Copilot app can keep its own GitHub login while using the account connected to Kobashi for model inference.
 
@@ -37,7 +37,7 @@ Kobashi; the upgrade never stops your active connection automatically.
 
 1. **Double-click** the app — a native Win32 window opens on Windows, or a Cocoa window on macOS
 2. **Click Not Connected** — on macOS, choose **Add GitHub account** for GitHub device authorization. After connecting, **Connected** opens the account menu. Windows retains its GitHub sign-in flow.
-3. **Toggle the clients** — enable Claude, Codex, and/or Google Antigravity
+3. **Toggle the clients** — enable Claude, Codex, Google Antigravity, and/or Freefall
 4. **Connect your clients** — Kobashi auto-configures `~/.claude/settings.json` and `~/.codex/`. Enabling Copilot registers its provider when the app is available and automatically connects eligible idle local sessions; no preselected session is required.
 
 The Go bridge intercepts API requests on localhost and forwards them to the GitHub Copilot API using your Copilot token. It manages token refresh, config injection, cleanup, and Anthropic↔OpenAI format translation automatically. The application uses only native code and operating-system libraries. The macOS GitHub page only offers device authorization. Click its GitHub URL to open your browser.
@@ -106,6 +106,15 @@ translating Responses-only models transparently. Turning the switch off,
 disconnecting, or quitting surgically restores `gateway` and `models` while
 preserving unrelated user settings.
 
+### Freefall
+
+Enable **Freefall** in Kobashi to configure `~/.config/freefall/config.toml`
+against the independent loopback endpoint `http://127.0.0.1:18926`
+(`18926 + N` with `--port-offset N`). Turning the switch off, disconnecting, or
+quitting restores Kobashi-managed entries while preserving unrelated user
+settings. The App Store build requests access to `~/.config/freefall` on first
+use.
+
 ### Multiple accounts
 
 Click anywhere on **Connected** or its arrow to see saved accounts. The current
@@ -135,9 +144,9 @@ with private file permissions. Existing single-account logins migrate in place.
 Login startup runs in the tray when close to tray is enabled; otherwise it opens
 the window. Settings are saved in `~/.kobashi/settings.json` independently of your
 GitHub connection and are preserved when you disconnect. The main window is
-400 logical pixels wide. On macOS, the connected main screen uses a 400 × 259
+400 logical pixels wide. On macOS, the connected main screen uses a 400 × 303
 content area and Settings uses 400 × 220. Windows reserves additional space
-below its native titlebar: connected content is 400 × 356 and Settings is
+below its native titlebar: connected content is 400 × 312 and Settings is
 400 × 236. Its account card has matching 28-point visible top, bottom and side
 insets; the Settings heading starts at 24 points, with the navigation glyph
 optically aligned. GitHub device authorization uses 400 × 232 on both platforms.
@@ -484,18 +493,36 @@ requests record their terminal event or an early EOF without a terminal event.
 An HTTP 200 or ordinary EOF alone is not logged as a completed Responses stream.
 Logging does not replay interrupted inference requests or change client retry behavior.
 
-Responses requests sent to GitHub Copilot losslessly recompress large inline PNG
-images before forwarding. Dimensions, pixel data, transparency and all other PNG
-chunks (including color information) are preserved. Text, tool arguments, image
-IDs, external URLs and other image formats are unchanged. Images are replaced
-only when the encoding gets smaller; invalid or unsupported data is forwarded
-unchanged. Results are cached in memory with a 64 MiB / 32-entry limit, and logs
-record image counts and byte savings without image contents.
+Kobashi first recompresses large inline PNGs losslessly. For Codex Responses
+and `/compact`, it then uses the full outgoing JSON size, including Base64,
+text and tools, to decide whether to convert inline PNG and JPEG images to
+smaller JPEGs. These are local budgets, not published GitHub limits (1 MB =
+1,000,000 bytes).
+
+| Request after lossless optimization | Image handling before upload |
+| --- | --- |
+| Up to 20 MB | No lossy conversion. |
+| Over 20 MB through 30 MB | Process older images first (1280 px, quality 80), stopping at 20 MB. |
+| Over 30 MB | Process all earlier images (1024 px, quality 75). If still over 30 MB, try 800 px at quality 65 for those images. |
+| Still over 30 MB | Process current images largest first (1600 px, quality 85), stopping at 28 MB. |
+
+The current turn starts at the last user message and includes subsequent tool
+results. Without a user message, all images count as current. Pixel limits
+apply to the longest side. JPEG conversion flattens transparency onto white.
+Every tier starts from the lossless source and replaces an image only if it
+gets smaller. Text, tool arguments, file IDs, external URLs, unsupported images
+and local files are unchanged. The in-memory cache is keyed by image and tier
+and limited to 64 MiB / 32 entries. Logs record counts and sizes, not images.
 
 The Codex bridge rejects non-POST requests to `/v1/responses` and
 `/v1/responses/compact` locally with HTTP 405 and `Allow: POST`; WebSocket
-upgrades are not supported. Upstream HTTP 413 size rejections are returned to
-Codex as HTTP 400 so it stops retrying the same oversized request. The original
+upgrades are not supported. If GitHub Copilot still returns HTTP 413, Kobashi
+tries the 800 px history tier. If that saves nothing or the request still
+exceeds 30 MB, it also tries 1280 px at quality 75 for the current turn. It
+retries at most once for size, and only with a smaller request.
+
+Unresolved HTTP 413 size rejections are returned to Codex as HTTP 400 so it
+stops retrying the same oversized request. The original
 status remains in `X-Kobashi-Upstream-Status: 413` and diagnostic logs, and
 upstream request IDs and error details are preserved. Recognized JSON errors
 include guidance to reduce attachments or shorten the conversation. Copilot

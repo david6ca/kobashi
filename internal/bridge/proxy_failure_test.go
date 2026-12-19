@@ -48,7 +48,7 @@ func TestCodexResponsesRejectsUnsupportedMethodsLocally(t *testing.T) {
 }
 
 func TestProxyRequestTooLargeDetails(t *testing.T) {
-	for _, client := range []string{"Codex", "Antigravity"} {
+	for _, client := range []string{"Codex", "Antigravity", "Freefall"} {
 		for _, fixture := range []struct{ name, body, contentType, code string }{
 			{"string", `{"error":"failed to parse request"}`, "application/json", "request_too_large"},
 			{"structured", `{"error":{"code":"payload_limit","message":"failed to parse request","param":"input"},"request_id":"original"}`, "application/json", "payload_limit"},
@@ -59,6 +59,8 @@ func TestProxyRequestTooLargeDetails(t *testing.T) {
 				payload := `{"model":"gpt-test","stream":true,"input":"private-request"}`
 				if client == "Antigravity" {
 					payload = `{"model":"kobashi/gpt-test","stream":true,"messages":[{"role":"user","content":"private-request"}]}`
+				} else if client == "Freefall" {
+					payload = `{"model":"gpt-test","stream":true,"messages":[{"role":"user","content":"private-request"}]}`
 				}
 				calls := 0
 				a := testApp(t, func(r *http.Request) (*http.Response, error) {
@@ -77,19 +79,22 @@ func TestProxyRequestTooLargeDetails(t *testing.T) {
 					result.Header.Set("X-Request-Id", "upstream-request")
 					return result, nil
 				})
-				a.state = session{Token: "private-account", Codex: true, Antigravity: true}
+				a.state = session{Token: "private-account", Codex: true, Antigravity: true, Freefall: true}
 				a.bearer, a.expiry = "private-bearer", float64(time.Now().Add(time.Hour).Unix())
 				a.models.sessionStarted = true
 				path := "/v1/responses"
-				if client == "Antigravity" {
+				if client == "Antigravity" || client == "Freefall" {
 					path = "/v1/chat/completions"
 				}
 				r := httptest.NewRequest("POST", path, strings.NewReader(payload))
 				w := httptest.NewRecorder()
-				if client == "Antigravity" {
+				switch client {
+				case "Antigravity":
 					r.Header.Set("Authorization", "Bearer PROXY_MANAGED")
 					a.antigravity(w, r)
-				} else {
+				case "Freefall":
+					a.freefall(w, r)
+				default:
 					a.codex(w, r)
 				}
 				status := http.StatusRequestEntityTooLarge

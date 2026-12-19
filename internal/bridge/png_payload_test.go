@@ -223,10 +223,112 @@ func TestPNGOptimizerConcurrentCache(t *testing.T) {
 		t.Fatal("duplicate cache entries for the same image")
 	}
 	for i := range 40 {
-		optimizer.remember([32]byte{byte(i + 1)}, "")
+		optimizer.remember(imageCacheKey{hash: [32]byte{byte(i + 1)}}, "")
 	}
 	if len(optimizer.entries) > 32 {
 		t.Fatal("unchanged image cache grew without a bound")
+	}
+}
+
+func TestCodexImageRecoveryAfter413(t *testing.T) {
+	url := pngDataPrefix + base64.StdEncoding.EncodeToString(largePNGFixture(t, 1200, 128))
+	jpg := compressImageDataURL(url, 1200, 95)
+	if !strings.HasPrefix(jpg, "data:image/jpeg;base64,") {
+		t.Fatal("invalid JPEG fixture")
+	}
+	for _, path := range []string{"/v1/responses", "/v1/responses/compact"} {
+		t.Run(path, func(t *testing.T) {
+			logs := captureDiagnostics(t)
+			imagePart := object{"type": "input_image", "image_url": url, "detail": "original"}
+			jpegPart := object{"type": "input_image", "image_url": jpg}
+			payload := jsonBytes(object{
+				"model": "gpt-test",
+				"input": []any{
+					object{"role": "user", "content": []any{
+						imagePart,
+						object{"type": "input_text", "text": "private prompt"},
+						object{"type": "input_image", "image_url": "https://example.invalid/image.png"},
+						object{"type": "input_image", "file_id": "file-1"},
+					}},
+					object{"type": "function_call", "arguments": url},
+					object{"type": "function_call_output", "call_id": "c1", "output": []any{jpegPart}},
+					object{"type": "custom_tool_call_output", "call_id": "c2", "output": []any{imagePart}},
+					object{"type": "message", "role": "user", "content": []any{imagePart, jpegPart}},
+					object{"type": "function_call_output", "call_id": "c3", "output": []any{imagePart}},
+				},
+			})
+			calls, firstSize := 0, 0
+			var original object
+			a := testApp(t, func(r *http.Request) (*http.Response, error) {
+				calls++
+				data, err := io.ReadAll(r.Body)
+				if err != nil || r.URL.Path != path || calls > 2 {
+					t.Fatal("unexpected forwarding", err, r.URL.Path, calls)
+				}
+				got, err := readObject(bytes.NewReader(data), 16<<20)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if calls == 1 {
+					original, firstSize = got, len(data)
+					if !bytes.Contains(data, []byte(jpg)) || bytes.Count(data, []byte(pngDataPrefix)) != bytes.Count(payload, []byte(pngDataPrefix)) {
+						t.Fatal("lossy conversion before rejection")
+					}
+					return response(413, object{"error": "failed to parse request"}), nil
+				}
+				for index, key := range map[int]string{0: "content", 2: "output", 3: "output"} {
+					part := obj(responseContentParts(obj(arr(got["input"])[index]))[0])
+					raw := str(part["image_url"])
+					b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(raw, "data:image/jpeg;base64,"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					cfg, format, err := image.DecodeConfig(bytes.NewReader(b))
+					if err != nil || format != "jpeg" || cfg.Width != 800 {
+						t.Fatal("unexpected retry image", index, err, format, cfg.Width)
+					}
+					part["image_url"] = obj(arr(obj(arr(original["input"])[index])[key])[0])["image_url"]
+				}
+				if !bytes.Equal(jsonBytes(got), jsonBytes(original)) {
+					t.Fatal("current turn or non-image data changed")
+				}
+				if len(data) >= firstSize {
+					t.Fatal("retry did not reduce request size")
+				}
+				if path == "/v1/responses" {
+					return response(200, object{"status": "completed"}), nil
+				}
+				return response(413, object{"error": "failed to parse request"}), nil
+			})
+			a.state = session{Token: "account", Codex: true}
+			a.bearer, a.expiry = "current", float64(time.Now().Add(time.Hour).Unix())
+			a.models.sessionStarted = true
+			w := httptest.NewRecorder()
+			a.codex(w, httptest.NewRequest("POST", path, bytes.NewReader(payload)))
+			if calls != 2 || !strings.Contains(logs.String(), "strategy=compress_images images=3") || strings.Contains(logs.String(), "base64,") || strings.Contains(logs.String(), "private prompt") {
+				t.Fatal("unexpected retry count or diagnostics", calls)
+			}
+			if path == "/v1/responses" {
+				if w.Code != 200 || w.Header().Get("X-Kobashi-Upstream-Status") != "" {
+					t.Fatal("retry failed or leaked initial rejection", w.Code)
+				}
+			} else if w.Code != 400 || w.Header().Get("X-Kobashi-Upstream-Status") != "413" || !strings.Contains(w.Body.String(), "failed to parse request") {
+				t.Fatal("lost final size rejection", w.Code)
+			}
+		})
+	}
+}
+
+func TestCodexSoftBudgetRequiresEarlierTurn(t *testing.T) {
+	url := pngDataPrefix + base64.StdEncoding.EncodeToString(pngFixture(t))
+	imagePart := object{"type": "input_image", "image_url": url}
+	tool := object{"type": "function_call_output", "output": []any{imagePart}}
+	user := object{"role": "user", "content": []any{imagePart}}
+	for _, input := range [][]any{{tool}, {user, tool}} {
+		payload := codexPayload{cache: &pngPayloadOptimizer{}}
+		if payload.prepare(object{"input": input}, 30_000_000) || imagePart["image_url"] != url {
+			t.Fatal("modified an image with no later user turn")
+		}
 	}
 }
 

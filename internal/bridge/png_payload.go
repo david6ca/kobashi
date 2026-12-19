@@ -15,8 +15,13 @@ import (
 
 const pngDataPrefix = "data:image/png;base64,"
 
+type imageCacheKey struct {
+	hash [32]byte
+	tier imageCompressTier // Zero for lossless PNG.
+}
+
 type pngCacheEntry struct {
-	key   [32]byte
+	key   imageCacheKey
 	value string
 }
 
@@ -28,7 +33,7 @@ type pngPayloadOptimizer struct {
 	bytes   int
 }
 
-func (c *pngPayloadOptimizer) cached(key [32]byte) (string, bool) {
+func (c *pngPayloadOptimizer) cached(key imageCacheKey) (string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for i, entry := range c.entries {
@@ -41,7 +46,7 @@ func (c *pngPayloadOptimizer) cached(key [32]byte) (string, bool) {
 	return "", false
 }
 
-func (c *pngPayloadOptimizer) remember(key [32]byte, value string) {
+func (c *pngPayloadOptimizer) remember(key imageCacheKey, value string) {
 	const budget = 64 << 20
 	if len(value) > budget {
 		return
@@ -66,7 +71,7 @@ func (c *pngPayloadOptimizer) imageURL(original string) string {
 	if len(original) < 64<<10 || !strings.HasPrefix(original, pngDataPrefix) {
 		return original
 	}
-	key := sha256.Sum256([]byte(original))
+	key := imageCacheKey{hash: sha256.Sum256([]byte(original))}
 	if cached, ok := c.cached(key); ok {
 		if cached != "" {
 			return cached
@@ -90,8 +95,21 @@ func (c *pngPayloadOptimizer) imageURL(original string) string {
 	return optimized
 }
 
-// Only declared image content is transformed. Never search text, tool arguments,
-// schemas or metadata for embedded image-like strings.
+// Only inspect declared content, never tool arguments, schemas or metadata.
+func responseContentParts(entry object) []any {
+	switch str(entry["type"]) {
+	case "message":
+		return arr(entry["content"])
+	case "":
+		if str(entry["role"]) != "" {
+			return arr(entry["content"])
+		}
+	case "function_call_output", "custom_tool_call_output":
+		return arr(entry["output"])
+	}
+	return nil
+}
+
 func (c *pngPayloadOptimizer) optimize(request object) int {
 	changed := 0
 	content := func(parts []any) {
@@ -121,17 +139,7 @@ func (c *pngPayloadOptimizer) optimize(request object) int {
 		}
 	}
 	for _, item := range arr(request["input"]) {
-		entry := obj(item)
-		switch str(entry["type"]) {
-		case "message":
-			content(arr(entry["content"]))
-		case "":
-			if str(entry["role"]) != "" {
-				content(arr(entry["content"]))
-			}
-		case "function_call_output", "custom_tool_call_output":
-			content(arr(entry["output"]))
-		}
+		content(responseContentParts(obj(item)))
 	}
 	for _, item := range arr(request["messages"]) {
 		entry := obj(item)

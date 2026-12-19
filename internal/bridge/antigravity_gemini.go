@@ -37,9 +37,31 @@ type geminiPart struct {
 	Text             string                  `json:"text,omitempty"`
 	Thought          bool                    `json:"thought,omitempty"`
 	InlineData       *geminiBlob             `json:"inlineData,omitempty"`
+	InlineDataSnake  *geminiBlob             `json:"inline_data,omitempty"`
 	FileData         *geminiFileData         `json:"fileData,omitempty"`
+	FileDataSnake    *geminiFileData         `json:"file_data,omitempty"`
 	FunctionCall     *geminiFunctionCall     `json:"functionCall,omitempty"`
 	FunctionResponse *geminiFunctionResponse `json:"functionResponse,omitempty"`
+}
+
+func (p *geminiPart) effectiveInlineData() *geminiBlob {
+	if p == nil {
+		return nil
+	}
+	if p.InlineData != nil {
+		return p.InlineData
+	}
+	return p.InlineDataSnake
+}
+
+func (p *geminiPart) effectiveFileData() *geminiFileData {
+	if p == nil {
+		return nil
+	}
+	if p.FileData != nil {
+		return p.FileData
+	}
+	return p.FileDataSnake
 }
 
 type geminiBlob struct {
@@ -253,35 +275,77 @@ func extractProxyErrorMessage(raw string) string {
 }
 
 func (a *App) handleAntigravityGemini(w http.ResponseWriter, r *http.Request) {
+	a.handleGeminiFor(w, r, antigravityClient)
+}
+
+func (a *App) handleGeminiFor(w http.ResponseWriter, r *http.Request, client inferenceClient) {
 	state := a.snapshot()
-	if !state.active() || !state.Antigravity {
-		writeGeminiError(w, http.StatusUnauthorized, "Google Antigravity bridge not active")
+	enabled := false
+	switch client {
+	case antigravityClient:
+		enabled = state.Antigravity
+	case freefallClient:
+		enabled = state.Freefall
+	}
+	if !state.active() || !enabled {
+		writeGeminiError(w, http.StatusUnauthorized, string(client)+" bridge not active")
 		return
 	}
 
 	if r.Method == http.MethodGet && isAntigravityGeminiListPath(r.URL.Path) {
-		models, err := a.antigravityCatalog(r.Context())
+		var models []object
+		var err error
+		if client == freefallClient {
+			models, err = a.freefallCatalog(r.Context())
+		} else {
+			models, err = a.antigravityCatalog(r.Context())
+		}
 		if err != nil {
 			writeGeminiError(w, http.StatusBadGateway, err.Error())
 			return
 		}
 		out := make([]object, 0, len(models))
-		for _, choice := range antigravityModelChoices(models) {
-			maxTok := int(number(nested(choice.model, "capabilities", "limits", "max_context_window_tokens")))
-			if maxTok <= 0 {
-				maxTok = 200000
+		if client == freefallClient {
+			for _, model := range models {
+				id := str(model["id"])
+				name := str(model["name"])
+				if name == "" {
+					name = id
+				}
+				maxTok := int(number(nested(model, "capabilities", "limits", "max_context_window_tokens")))
+				if maxTok <= 0 {
+					maxTok = 200000
+				}
+				maxOut := int(number(nested(model, "capabilities", "limits", "max_output_tokens")))
+				if maxOut <= 0 {
+					maxOut = 65536
+				}
+				out = append(out, object{
+					"name":                       "models/" + id,
+					"displayName":                name,
+					"inputTokenLimit":            maxTok,
+					"outputTokenLimit":           maxOut,
+					"supportedGenerationMethods": []string{"generateContent", "streamGenerateContent", "countTokens"},
+				})
 			}
-			maxOut := int(number(nested(choice.model, "capabilities", "limits", "max_output_tokens")))
-			if maxOut <= 0 {
-				maxOut = 65536
+		} else {
+			for _, choice := range antigravityModelChoices(models) {
+				maxTok := int(number(nested(choice.model, "capabilities", "limits", "max_context_window_tokens")))
+				if maxTok <= 0 {
+					maxTok = 200000
+				}
+				maxOut := int(number(nested(choice.model, "capabilities", "limits", "max_output_tokens")))
+				if maxOut <= 0 {
+					maxOut = 65536
+				}
+				out = append(out, object{
+					"name":                       "models/" + choice.id,
+					"displayName":                choice.name,
+					"inputTokenLimit":            maxTok,
+					"outputTokenLimit":           maxOut,
+					"supportedGenerationMethods": []string{"generateContent", "streamGenerateContent", "countTokens"},
+				})
 			}
-			out = append(out, object{
-				"name":                       "models/" + choice.id,
-				"displayName":                choice.name,
-				"inputTokenLimit":            maxTok,
-				"outputTokenLimit":           maxOut,
-				"supportedGenerationMethods": []string{"generateContent", "streamGenerateContent", "countTokens"},
-			})
 		}
 		respond(w, http.StatusOK, object{"models": out})
 		return
@@ -323,17 +387,21 @@ func (a *App) handleAntigravityGemini(w http.ResponseWriter, r *http.Request) {
 	wantSSE := strings.EqualFold(r.URL.Query().Get("alt"), "sse") ||
 		(isStream && strings.Contains(r.Header.Get("Accept"), "text/event-stream"))
 
-	if isAntigravityImageGenerationRequest(requestedModel, &gReq) {
+	if client == antigravityClient && isAntigravityImageGenerationRequest(requestedModel, &gReq) {
 		if imgModel, err := a.selectAntigravityImageModel(r.Context()); err == nil && imgModel != nil {
 			a.serveAntigravityImageGeneration(w, r, &gReq, imgModel, requestedModel, isStream, wantSSE, false)
 			return
 		}
 	}
 
-	a.serveAntigravityGeminiRequest(w, r, &gReq, requestedModel, isStream, wantSSE, false)
+	a.serveGeminiRequestFor(w, r, &gReq, requestedModel, isStream, wantSSE, false, client)
 }
 
 func (a *App) serveAntigravityGeminiRequest(w http.ResponseWriter, r *http.Request, gReq *geminiRequest, requestedModel string, isStream, wantSSE, wrapCloudCode bool) {
+	a.serveGeminiRequestFor(w, r, gReq, requestedModel, isStream, wantSSE, wrapCloudCode, antigravityClient)
+}
+
+func (a *App) serveGeminiRequestFor(w http.ResponseWriter, r *http.Request, gReq *geminiRequest, requestedModel string, isStream, wantSSE, wrapCloudCode bool, client inferenceClient) {
 	openAIBody := geminiRequestToOpenAI(gReq, requestedModel, isStream)
 	syntheticReq := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(jsonBytesRaw(openAIBody))).WithContext(r.Context())
 	syntheticReq.Header.Set("Content-Type", "application/json")
@@ -350,7 +418,7 @@ func (a *App) serveAntigravityGeminiRequest(w http.ResponseWriter, r *http.Reque
 
 	if !isStream {
 		rec := httptest.NewRecorder()
-		a.openAIFor(rec, syntheticReq, antigravityClient)
+		a.openAIFor(rec, syntheticReq, client)
 		if rec.Code >= 400 {
 			writeGeminiError(w, rec.Code, extractProxyErrorMessage(rec.Body.String()))
 			return
@@ -376,7 +444,7 @@ func (a *App) serveAntigravityGeminiRequest(w http.ResponseWriter, r *http.Reque
 			statusCh:  statusCh,
 			errBodyCh: errBodyCh,
 		}
-		a.openAIFor(sw, syntheticReq, antigravityClient)
+		a.openAIFor(sw, syntheticReq, client)
 		sw.finish()
 	}()
 
@@ -632,21 +700,23 @@ func geminiRequestToOpenAI(req *geminiRequest, requestedModel string, stream boo
 					"name":         p.FunctionResponse.Name,
 					"content":      contentText,
 				})
-			case p.InlineData != nil && strings.HasPrefix(strings.ToLower(p.InlineData.effectiveMimeType()), "image/") && strings.TrimSpace(p.InlineData.Data) != "":
+			case p.effectiveInlineData() != nil && strings.HasPrefix(strings.ToLower(p.effectiveInlineData().effectiveMimeType()), "image/") && strings.TrimSpace(p.effectiveInlineData().Data) != "":
+				blob := p.effectiveInlineData()
 				hasMedia = true
 				multiParts = append(multiParts, object{
 					"type": "image_url",
 					"image_url": object{
-						"url": fmt.Sprintf("data:%s;base64,%s", p.InlineData.effectiveMimeType(), strings.TrimSpace(p.InlineData.Data)),
+						"url": fmt.Sprintf("data:%s;base64,%s", blob.effectiveMimeType(), strings.TrimSpace(blob.Data)),
 					},
 				})
-			case p.InlineData != nil:
-				note := fmt.Sprintf("[Attached inline media (%s)]", p.InlineData.effectiveMimeType())
+			case p.effectiveInlineData() != nil:
+				note := fmt.Sprintf("[Attached inline media (%s)]", p.effectiveInlineData().effectiveMimeType())
 				textParts = append(textParts, note)
 				multiParts = append(multiParts, object{"type": "text", "text": note})
-			case p.FileData != nil && p.FileData.effectiveFileURI() != "":
-				mime := p.FileData.effectiveMimeType()
-				uri := p.FileData.effectiveFileURI()
+			case p.effectiveFileData() != nil && p.effectiveFileData().effectiveFileURI() != "":
+				fd := p.effectiveFileData()
+				mime := fd.effectiveMimeType()
+				uri := fd.effectiveFileURI()
 				if strings.HasPrefix(strings.ToLower(mime), "image/") {
 					hasMedia = true
 					multiParts = append(multiParts, object{

@@ -3,8 +3,8 @@
 ## 产品定义
 
 - 本文是 Kobashi 产品行为与用户体验的唯一 source of truth。
-- Kobashi 为 Claude Code、Codex 和 Google Antigravity 提供统一的推理来源管理。
-- 客户端名称显示为 `Codex`、`Claude Code`、`Google Antigravity`。
+- Kobashi 为 Claude Code、Codex、Google Antigravity 和 Freefall 提供统一的推理来源管理。
+- 客户端名称显示为 `Codex`、`Claude Code`、`Google Antigravity`、`Freefall`。
 - 支持 macOS 13+ (Apple Silicon)，以及 Windows 10/11 x64。
 - 两个平台提供一致的 source 管理、模型选择和客户端控制体验。
 
@@ -117,7 +117,7 @@
 
 ## 客户端体验
 
-- `Codex`、`Claude Code`、`Google Antigravity` 各有独立开关，状态为 `Active` 或 `Paused`。
+- `Codex`、`Claude Code`、`Google Antigravity`、`Freefall` 各有独立开关，状态为 `Active` 或 `Paused`。
 - 操作期间在原状态位置显示 `Working...`，完成后恢复正常状态。
 - 两种 Provider 均支持四个客户端的文本输入、streaming、tool calls 和 tool results。
 - 展示的模型、上下文、reasoning 和其他能力必须与 active source 实际提供的能力一致。
@@ -147,7 +147,7 @@
 - 界面使用 native controls、纯色背景和紫色主题；不添加装饰动画。
 - `Active` / connected 使用绿色，错误使用红色，`Paused` / disconnected 使用中性灰色。
 - 保留原客户端品牌图案；Kobashi app 标志为两个细线圆环及连接线，menu bar 保留实心圆以保证小尺寸辨识度。
-- 已连接主页面内容区为 400 × 259，Settings 为 400 × 220 logical pixels；切换页面保持窗口顶边位置。
+- 已连接主页面内容区为 400 × 303，Settings 为 400 × 220 logical pixels；切换页面保持窗口顶边位置。
 - 账户区保持平整无边框，客户端列表为一块通栏表面；Windows 保留原生标题栏和 Win32 控件。
 - Source 列表和 setup 可使用独立面板，长列表在面板内滚动，不改变主窗口尺寸。
 - 状态、错误和进度更新不使布局跳动；主页面错误在 header 标题位置显示。
@@ -178,8 +178,8 @@
 - macOS Bundle ID 使用 `com.pomegram.kobashi`。
 - macOS / Windows 产品界面和 GTM 材料支持 13 个 locale：`en`、`zh-Hans`、`zh-Hant`、`ja`、`ko`、`de`、`fr`、`pt-BR`、`es`、`ar`、`hi`、`ru`、`vi`。
 - Settings 提供 `Language`；macOS 的 `Privacy Statement` 只放在系统 app 菜单中，Windows 放在 tray 菜单中。tray / menu bar 保留显示主窗口和退出入口。
-- macOS 主窗口上半部（含标题栏）为纯黑实体背景，显示账户和额度，不加橙色底色。下半部为与 Disk Watcher sidebar 相同的边到边原生玻璃区域，显示三个客户端开关，不添加内部底板。
-- macOS 内容不显示产品标题、logo 或版本，不给账户信息和开关列表绘制外框。使用带顶部留白的原生 unified title bar，Settings 位于右上角，与窗口控制按钮同排；原生窗口控制区域不随 RTL 镜像。正文左右边距为 28 pt，与原生窗口图标边线对齐；已连接主屏为 400×259 pt，Settings 为 400×220 pt、GitHub 添加页为 400×232 pt，其他登录流程保持 400×350 pt，切换页面保持窗口顶边位置。顶部账户区为 91 pt；客户端行高 44 pt，开关的可见间隔为 20 pt，玻璃区上下图标留白为 24 pt、开关留白为 28 pt；账户和客户端图标左边距为 28 pt。Settings 与 Back 均为无边框的 32×32 按钮，使用相同字号、字重与颜色的系统图标。
+- macOS 主窗口上半部（含标题栏）为纯黑实体背景，显示账户和额度，不加橙色底色。下半部为与 Disk Watcher sidebar 相同的边到边原生玻璃区域，显示四个客户端开关，不添加内部底板。
+- macOS 内容不显示产品标题、logo 或版本，不给账户信息和开关列表绘制外框。使用带顶部留白的原生 unified title bar，Settings 位于右上角，与窗口控制按钮同排；原生窗口控制区域不随 RTL 镜像。正文左右边距为 28 pt，与原生窗口图标边线对齐；已连接主屏为 400×303 pt，Settings 为 400×220 pt、GitHub 添加页为 400×232 pt，其他登录流程保持 400×350 pt，切换页面保持窗口顶边位置。顶部账户区为 91 pt；客户端行高 44 pt，开关的可见间隔为 20 pt，玻璃区上下图标留白为 24 pt、开关留白为 28 pt；账户和客户端图标左边距为 28 pt。Settings 与 Back 均为无边框的 32×32 按钮，使用相同字号、字重与颜色的系统图标。
 - Connected 的下拉箭头对齐正文右边线，文字与箭头可见间距约 6 pt；Connected 和箭头合为一个点击区域，整块点击均打开账户菜单，hover 背景包含箭头内边距。
 - macOS menu bar 图标同步 app icon 的空心双圆与细连接线，采用单色 system template，适配浅色、深色与高对比度显示。
 - macOS Settings、账户菜单和 Privacy 窗口使用原生玻璃材质；保留 Auto / Light / Dark，并遵循系统 Reduce Transparency 与 Increase Contrast 设置。 主屏自定义区域只使用一层 `.sidebar` / `.behindWindow` 的 `NSVisualEffectView`，窗口底色透明，不叠加 `NSGlassEffectView(.regular)`，不强制整窗 `.darkAqua`；黑色只绘制在账户区和标题栏。账户菜单直接使用 `NSPopover` 自带材质。
@@ -231,3 +231,10 @@
 - 支持推理级别的模型以 Antigravity 原生分组后缀（`(Low)`、`(Medium)`、`(High)`、`(XHigh)`、`(Max)`）导出选项，显示顺序固定为最新 `gemini`、`grok`、`astra`、`sol`、`terra`、`luna` 优先，其余模型随后，并按此顺序优先分配 32 条槽位内的推理档位，保证每个基础模型（最多 32 个）均保留在列表中；配置与 `/models` 返回一致，默认选中首位模型的 `medium`（若支持）。请求时精确映射到上游模型与 `reasoning_effort`（Responses-only 转换为 `reasoning.effort`），并继续兼容历史裸模型 ID 与所有该模型支持的推理档位；不支持或已失效的选择明确报错，不回退。
 - 独立 loopback endpoint 为 `127.0.0.1:18927`（兼容 `/models`、`/v1/models`、`/chat/completions`、`/v1/chat/completions`），自动以 `200 {}` 应答 `POST /v1beta:*` telemetry 请求，并对 Responses-only 模型做透明协议转换。
 - 关闭、断开或退出时仅恢复受管理的 `gateway` 与 `models` 字段，保留其他用户配置；开关偏好持久化。
+
+### Freefall
+
+- 主屏在 Google Antigravity 下方增加 Freefall 独立开关，沿用 Working... / Active / Paused。
+- 开启后自动配置 `~/.config/freefall/config.toml`，通过独立 loopback endpoint `127.0.0.1:18926` 提供推理路由，不依赖其他客户端开关。
+- 关闭、断开或退出时仅恢复 Kobashi 管理的配置项，保留其他用户配置；开关偏好持久化。
+- App Store 版通过既有 security-scoped bookmark 流程获取 `~/.config/freefall` 目录访问权。

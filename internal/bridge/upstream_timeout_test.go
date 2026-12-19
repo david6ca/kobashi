@@ -97,3 +97,17 @@ func TestUpstreamCancellationIsPreserved(t *testing.T) {
 		t.Fatal("caller cancellation was misreported as an upstream timeout", err)
 	}
 }
+
+func TestDefaultHTTPClientHeaderTimeoutMatchesIdleTimeout(t *testing.T) {
+	client := newHTTPClient()
+	tr, ok := client.Transport.(*idleTransport)
+	if !ok || tr.base == nil {
+		t.Fatalf("expected *idleTransport with base *http.Transport, got %T", client.Transport)
+	}
+	if tr.timeout < 5*time.Minute {
+		t.Fatalf("expected idle timeout >= 5m, got %v", tr.timeout)
+	}
+	if tr.base.ResponseHeaderTimeout != tr.timeout {
+		t.Fatalf("expected ResponseHeaderTimeout (%v) to match idle timeout (%v)", tr.base.ResponseHeaderTimeout, tr.timeout)
+	}
+}

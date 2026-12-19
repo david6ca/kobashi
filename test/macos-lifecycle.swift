@@ -181,8 +181,9 @@ for (key, title, action) in [
 check(subject.controls["codex"]?.frame == NSRect(x: 18, y: 109, width: 364, height: 44) &&
       subject.controls["claude"]?.frame == NSRect(x: 18, y: 153, width: 364, height: 44) &&
       subject.controls["antigravity"]?.frame == NSRect(x: 18, y: 197, width: 364, height: 44) &&
+      subject.controls["freefall"]?.frame == NSRect(x: 18, y: 241, width: 364, height: 44) &&
       subject.controls["copilot"] == nil,
-      "The client rows show Codex, Claude Code, Google Antigravity in one padded group")
+      "The client rows show Codex, Claude Code, Google Antigravity, Freefall in one padded group")
 check(subject.controls["startup"]?.frame == NSRect(x: 32, y: 118, width: 336, height: 30) &&
       subject.controls["tray"]?.frame == NSRect(x: 32, y: 166, width: 336, height: 30) &&
       subject.controls["appearance"]?.frame == NSRect(x: 188, y: 214, width: 172, height: 30),
@@ -231,7 +232,7 @@ check(subject.controls["token"] == nil && subject.controls["tokenView"] == nil &
       "Access-token sign-in is absent from the native UI")
 subject.currentView = "connected"
 subject.status = ["connected": true, "username": "example", "claudeEnabled": true, "codexEnabled": false,
-                  "antigravityEnabled": false, "version": "2.1.7"]
+                  "antigravityEnabled": false, "freefallEnabled": true, "version": "2.1.7"]
 subject.render()
 check(subject.controls["copilot"] == nil, "GitHub Copilot client row is absent")
 check(subject.controls["usageLabel"]?.isHidden == true && subject.controls["usageValue"]?.isHidden == true,
@@ -252,7 +253,7 @@ for appearance in ["light", "dark"] {
           red.redComponent > red.greenComponent && red.redComponent > red.blueComponent &&
           abs(gray.redComponent - gray.greenComponent) < 0.1 && abs(gray.greenComponent - gray.blueComponent) < 0.1,
           "The \(appearance) theme preserves green, red, and neutral gray functional colors")
-    for (key, title) in [("codex", "Codex"), ("claude", "Claude Code"), ("antigravity", "Google Antigravity")] {
+    for (key, title) in [("codex", "Codex"), ("claude", "Claude Code"), ("antigravity", "Google Antigravity"), ("freefall", "Freefall")] {
         let button = subject.controls[key] as! NativeButton
         check(button.title == title && button.accessibilityLabel() == title,
               "The \(title) row and accessible name omit Bridge")
@@ -311,8 +312,9 @@ for appearance in ["light", "dark"] {
     }
     check(subject.controls["codex"]!.frame.minY > mainGlassY &&
           subject.controls["claude"]!.frame.minY - subject.controls["codex"]!.frame.minY == 44 &&
-          subject.controls["antigravity"]!.frame.minY - subject.controls["claude"]!.frame.minY == 44,
-          "Three aligned client rows have equal spacing in the glass area")
+          subject.controls["antigravity"]!.frame.minY - subject.controls["claude"]!.frame.minY == 44 &&
+          subject.controls["freefall"]!.frame.minY - subject.controls["antigravity"]!.frame.minY == 44,
+          "Four aligned client rows have equal spacing in the glass area")
     let frames = subject.controls.mapValues { $0.frame }
     for source in ["notice", "error"] {
         if source == "notice" { subject.notice = "Could not save settings." }
@@ -323,7 +325,7 @@ for appearance in ["light", "dark"] {
               subject.controls["notice"]!.frame == NSRect(x: 20, y: 56, width: 360, height: 42) &&
               subject.controls["title"] == nil &&
               subject.controls["notice"]!.frame.minY >= subject.controls["disconnect"]!.frame.maxY &&
-              ["account", "claude", "codex", "antigravity", "settings"].allSatisfy {
+              ["account", "claude", "codex", "antigravity", "freefall", "settings"].allSatisfy {
                   subject.controls[$0]!.frame == frames[$0]
               },
               "The \(appearance) \(source) uses the header without moving cards or covering header actions")
@@ -344,16 +346,16 @@ for appearance in ["light", "dark"] {
     captureWindow(subject.window, "\(appearance)-working")
     subject.busy = false
     subject.pendingBridge = nil
-    subject.status["antigravityEnabled"] = false
+    subject.status["freefallEnabled"] = false
     subject.render()
-    let antigravity = subject.controls["antigravity"] as! NativeButton
-    check(antigravity.state == .off && antigravity.bridgeStatusText == "Paused" &&
-          antigravity.accessibilityHelp() == antigravity.bridgeStatusText,
-          "Paused Google Antigravity matches Codex, including accessibility")
-    let guidance = (antigravity.bridgeStatusText as NSString).size(withAttributes: [.font: antigravity.bridgeStatusFont])
+    let freefall = subject.controls["freefall"] as! NativeButton
+    check(freefall.state == .off && freefall.bridgeStatusText == "Paused" &&
+          freefall.accessibilityHelp() == freefall.bridgeStatusText,
+          "Paused Freefall matches Codex, including accessibility")
+    let guidance = (freefall.bridgeStatusText as NSString).size(withAttributes: [.font: freefall.bridgeStatusFont])
     check(guidance.width <= 180 && guidance.height <= 20,
-          "Google Antigravity status fits on one line without overlapping its switch")
-    captureWindow(subject.window, "\(appearance)-antigravity-paused")
+          "Freefall status fits on one line without overlapping its switch")
+    captureWindow(subject.window, "\(appearance)-freefall-paused")
     check(subject.window.contentView!.subviews.filter { !$0.isHidden }.allSatisfy {
         subject.window.contentView!.bounds.contains($0.frame)
     }, "All visible homepage controls fit without clipping")

@@ -218,12 +218,21 @@ func chatMessagesWithSignatures(body object, signatures *chatSignatureStore) (ob
 }
 
 // Reuse the same adapter for discovery probes and real inference.
-func (a *App) codexChat(ctx context.Context, b object, retried *bool) (*http.Response, error) {
+func (a *App) codexChat(ctx context.Context, b object, retried *bool, payload *codexPayload) (*http.Response, error) {
 	request, names, custom, err := chatMessagesWithSignatures(b, &a.chatSignatures)
 	if err != nil {
 		return &http.Response{StatusCode: 400, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(string(jsonBytes(object{"error": object{"message": err.Error(), "code": "invalid_request"}}))))}, nil
 	}
-	res, err := a.copilotWithRetry(ctx, "POST", "/chat/completions", jsonBytes(request), retried)
+	body := jsonBytes(request)
+	if payload != nil && payload.prepare(b, len(body)) {
+		request, names, custom, err = chatMessagesWithSignatures(b, &a.chatSignatures)
+		if err != nil {
+			return nil, err
+		}
+		body = jsonBytes(request)
+		payload.record(ctx, len(body))
+	}
+	res, err := a.copilotWithRetry(ctx, "POST", "/chat/completions", body, retried)
 	if err != nil || res.StatusCode != 200 {
 		return res, err
 	}

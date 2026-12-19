@@ -41,7 +41,7 @@ class StartupProtocol: URLProtocol {
         var payload: [String: Any]
         if isStatus {
             payload = ["ready": mode != .waiting, "connected": mode != .signedOut,
-                       "username": "example", "version": "2.1.7", "antigravityEnabled": false]
+                       "username": "example", "version": "2.1.7", "antigravityEnabled": false, "freefallEnabled": false]
         } else if path == "/api/start" {
             payload = ["user_code": "WXYZ-1234", "device_code": "mock-device",
                        "verification_uri": "https://github.com/login/device", "interval": 5, "expires_in": 900]
@@ -113,8 +113,9 @@ class StartupCheckDelegate: AppDelegate {
                 check(self.currentView == "connected" && self.bridgeReady && self.startupHandled &&
                       self.controls["connect"]?.isHidden == true && self.controls["claude"]?.isHidden == false,
                       "Restored login opens the connected screen only after initialization")
-                check((self.controls["antigravity"] as? NativeButton)?.bridgeStatusText == "Paused",
-                      "A disabled Google Antigravity uses the same Paused text as Codex")
+                check((self.controls["antigravity"] as? NativeButton)?.bridgeStatusText == "Paused" &&
+                      (self.controls["freefall"] as? NativeButton)?.bridgeStatusText == "Paused",
+                      "Disabled Google Antigravity and Freefall use the same Paused text as Codex")
                 self.poll(.signedOut) {
                     check(self.currentView == "device" && !self.addingAccount &&
                           self.controls["cancelAccount"]?.isHidden == true &&

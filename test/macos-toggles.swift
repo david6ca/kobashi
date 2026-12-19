@@ -8,7 +8,7 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String) {
 
 class ToggleCheckDelegate: AppDelegate {
     var requests: [String] = []
-    var enabled = ["codexEnabled": true, "claudeEnabled": true, "antigravityEnabled": true]
+    var enabled = ["codexEnabled": true, "claudeEnabled": true, "antigravityEnabled": true, "freefallEnabled": true]
     var step = 0
     var nextError: String?
     let clicks = [
@@ -17,17 +17,20 @@ class ToggleCheckDelegate: AppDelegate {
         ("claude", NSPoint(x: 295, y: 25)),
         ("claude", NSPoint(x: 168, y: 25)),
         ("antigravity", NSPoint(x: 295, y: 25)),
-        ("antigravity", NSPoint(x: 168, y: 25))
+        ("antigravity", NSPoint(x: 168, y: 25)),
+        ("freefall", NSPoint(x: 295, y: 25)),
+        ("freefall", NSPoint(x: 168, y: 25))
     ]
 
     override func applicationDidFinishLaunching(_ notification: Notification) {
         check(createWindow(), "The isolated toggle window loads")
         currentView = "connected"
-        status = ["connected": true, "codexEnabled": true, "claudeEnabled": true, "antigravityEnabled": true]
+        status = ["connected": true, "codexEnabled": true, "claudeEnabled": true, "antigravityEnabled": true, "freefallEnabled": true]
         render()
         let clients = [("codex", "Codex", CGFloat(109)),
                        ("claude", "Claude Code", CGFloat(153)),
-                       ("antigravity", "Google Antigravity", CGFloat(197))]
+                       ("antigravity", "Google Antigravity", CGFloat(197)),
+                       ("freefall", "Freefall", CGFloat(241))]
         for (key, title, y) in clients {
             let button = controls[key] as! NativeButton
             check(button.title == title && button.accessibilityLabel() == title && button.frame.minY == y,
@@ -36,8 +39,8 @@ class ToggleCheckDelegate: AppDelegate {
                   "\(title) fits its client label without truncation")
         }
         let clientKeys = groups["connected"]!.compactMap { ($0 as? NativeButton)?.key }
-            .filter { ["codex", "claude", "antigravity"].contains($0) }
-        check(clientKeys == ["codex", "claude", "antigravity"],
+            .filter { ["codex", "claude", "antigravity", "freefall"].contains($0) }
+        check(clientKeys == ["codex", "claude", "antigravity", "freefall"],
               "Client controls are created in visual order for keyboard navigation")
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.clickNext() }
@@ -57,9 +60,9 @@ class ToggleCheckDelegate: AppDelegate {
               "The \(key) toggle has no progress banner")
         check(window.contentView?.bounds.size == homeWindowSize &&
               controls["codex"]?.frame.minY == 109 && controls["claude"]?.frame.minY == 153 &&
-              controls["antigravity"]?.frame.minY == 197,
+              controls["antigravity"]?.frame.minY == 197 && controls["freefall"]?.frame.minY == 241,
               "The pending \(key) toggle does not move or resize the homepage")
-        for other in ["codex", "claude", "antigravity"] {
+        for other in ["codex", "claude", "antigravity", "freefall"] {
             let button = controls[other] as! NativeButton
             let expected = other == key ? "Working..." : enabled["\(other)Enabled"] == true ? "Active" : "Paused"
             check(button.bridgeStatusText == expected && button.accessibilityHelp() == expected,

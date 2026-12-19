@@ -12,14 +12,16 @@ var protocolValues = map[string][]string{
 	"reasoning.effort":  {"none", "minimal", "low", "medium", "high", "xhigh", "max"},
 	"reasoning.summary": {"none", "auto", "concise", "detailed"},
 	"text.verbosity":    {"low", "medium", "high"},
-	// An unsupported service tier can be omitted, but never substituted.
+	// An unsupported service tier or sampling parameter can be omitted, but never substituted.
 	"service_tier": nil,
+	"temperature":  nil,
+	"top_p":        nil,
 }
 
 type constraints map[string][]string
 
-var unknownParameter = regexp.MustCompile("(?i)^(?:Unknown|Unrecognized|Unsupported) parameter:\\s*['\"`]?([a-z][a-z0-9_.]*)['\"`]?\\.?$")
-var unsupportedParameter = regexp.MustCompile("(?i)^(?:(?:The )?parameter\\s+)?['\"`]?([a-z][a-z0-9_.]*)['\"`]? is not supported\\.?$")
+var unknownParameter = regexp.MustCompile("(?i)^(?:Unknown|Unrecognized|Unsupported) parameter:\\s*['\"`]?([a-z][a-z0-9_.]*)['\"`]?(?:\\s+is not supported(?:\\s+with this model)?)?\\.?$")
+var unsupportedParameter = regexp.MustCompile("(?i)^(?:(?:The )?parameter\\s+)?['\"`]?([a-z][a-z0-9_.]*)['\"`]? is not supported(?:\\s+with this model)?\\.?$")
 var rejectedValue = regexp.MustCompile("(?i)^Unsupported value:\\s*['\"‘’“”`]([^'\"‘’“”`]+)['\"‘’“”`]")
 var supportedValues = regexp.MustCompile(`(?i)Supported values are:\s*(.+)$`)
 var quotedValue = regexp.MustCompile("['\"‘’“”`]([^'\"‘’“”`\\r\\n]+)['\"‘’“”`]")
@@ -73,12 +75,29 @@ func applyConstraints(body object, rules constraints) (object, bool) {
 	var out object
 	for field, values := range protocolValues {
 		keys := strings.Split(field, ".")
-		original, ok := nested(body, keys...).(string)
-		if !ok {
-			continue
-		}
 		rule, exists := rules[field]
 		if !exists {
+			continue
+		}
+		if rule == nil {
+			if nested(body, keys...) == nil {
+				continue
+			}
+			if out == nil {
+				out = clone(body)
+			}
+			group, key := out, keys[0]
+			if len(keys) > 1 {
+				group, key = obj(out[keys[0]]), keys[1]
+			}
+			delete(group, key)
+			if len(keys) > 1 && len(group) == 0 {
+				delete(out, keys[0])
+			}
+			continue
+		}
+		original, ok := nested(body, keys...).(string)
+		if !ok {
 			continue
 		}
 		allowed := []string{}
@@ -87,14 +106,11 @@ func applyConstraints(body object, rules constraints) (object, bool) {
 				allowed = append(allowed, s)
 			}
 		}
-		if rule != nil && len(allowed) == 0 {
+		if len(allowed) == 0 {
 			continue
 		}
-		next := ""
-		if rule != nil {
-			next = chooseValue(field, strings.ToLower(original), allowed)
-		}
-		if rule != nil && next == original {
+		next := chooseValue(field, strings.ToLower(original), allowed)
+		if next == original {
 			continue
 		}
 		if out == nil {
@@ -104,11 +120,7 @@ func applyConstraints(body object, rules constraints) (object, bool) {
 		if len(keys) > 1 {
 			group, key = obj(out[keys[0]]), keys[1]
 		}
-		if rule == nil {
-			delete(group, key)
-		} else {
-			group[key] = next
-		}
+		group[key] = next
 		if len(keys) > 1 && len(group) == 0 {
 			delete(out, keys[0])
 		}

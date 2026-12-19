@@ -26,6 +26,7 @@ func TestServiceTierUnsupportedParameterRepair(t *testing.T) {
 		"service_tier is not supported.",
 		"'service_tier' is not supported",
 		"The parameter 'service_tier' is not supported.",
+		"Unsupported parameter: 'service_tier' is not supported with this model.",
 	} {
 		for _, param := range []string{"", "service_tier"} {
 			t.Run(message+"/"+param, func(t *testing.T) {

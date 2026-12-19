@@ -28,15 +28,17 @@ type upstreamRoute struct {
 	sessionCache tls.ClientSessionCache
 }
 
+const upstreamSilenceTimeout = 5 * time.Minute
+
 func newHTTPClient() *http.Client {
 	route := &upstreamRoute{sessionCache: tls.NewLRUClientSessionCache(64)}
 	tr := &http.Transport{
 		DialTLSContext: route.dialTLS,
 		DialContext:    (&net.Dialer{Timeout: 8 * time.Second, KeepAlive: 15 * time.Second}).DialContext,
 		MaxIdleConns:   64, MaxIdleConnsPerHost: 16, IdleConnTimeout: 90 * time.Second,
-		ResponseHeaderTimeout: 2 * time.Minute, ForceAttemptHTTP2: false,
+		ResponseHeaderTimeout: upstreamSilenceTimeout, ForceAttemptHTTP2: false,
 	}
-	return &http.Client{Transport: &idleTransport{base: tr, timeout: 5 * time.Minute}}
+	return &http.Client{Transport: &idleTransport{base: tr, timeout: upstreamSilenceTimeout}}
 }
 func envProxy() (*url.URL, bool, error) {
 	for _, key := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"} {

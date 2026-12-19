@@ -6,7 +6,7 @@
 int kobashi_acquire_folder(const char *home, const char *client) {
     @autoreleasepool {
         NSString *key = [NSString stringWithUTF8String:client];
-        if (![@[@"codex", @"claude", @"copilot", @"antigravity"] containsObject:key]) return 0;
+        if (![@[@"codex", @"claude", @"copilot", @"antigravity", @"freefall"] containsObject:key]) return 0;
         NSString *root = [NSString stringWithUTF8String:home];
         NSString *file = [[root stringByAppendingPathComponent:@".kobashi"] stringByAppendingPathComponent:@"client-access.plist"];
         NSDictionary *bookmarks = [NSDictionary dictionaryWithContentsOfFile:file];
@@ -22,6 +22,14 @@ int kobashi_acquire_folder(const char *home, const char *client) {
         if (!scoped && ![resolvedPath hasPrefix:[resolvedRoot stringByAppendingString:@"/"]]) return 0;
         NSString *link = [root stringByAppendingPathComponent:[@"." stringByAppendingString:key]];
         NSFileManager *manager = NSFileManager.defaultManager;
+        if ([key isEqualToString:@"freefall"]) {
+            NSString *configDir = [root stringByAppendingPathComponent:@".config"];
+            if (![manager createDirectoryAtPath:configDir withIntermediateDirectories:YES attributes:nil error:&error]) {
+                [url stopAccessingSecurityScopedResource];
+                return 0;
+            }
+            link = [configDir stringByAppendingPathComponent:@"freefall"];
+        }
         NSString *existing = [manager destinationOfSymbolicLinkAtPath:link error:nil];
         if (existing && ![existing isEqualToString:url.path]) {
             [url stopAccessingSecurityScopedResource];

@@ -120,8 +120,8 @@ func extractGeminiImagePromptAndMedia(req *geminiRequest) (string, []*geminiBlob
 			if t := strings.TrimSpace(p.Text); t != "" {
 				prompts = append(prompts, t)
 			}
-			if p.InlineData != nil && strings.HasPrefix(strings.ToLower(p.InlineData.effectiveMimeType()), "image/") && strings.TrimSpace(p.InlineData.Data) != "" {
-				images = append(images, p.InlineData)
+			if blob := p.effectiveInlineData(); blob != nil && strings.HasPrefix(strings.ToLower(blob.effectiveMimeType()), "image/") && strings.TrimSpace(blob.Data) != "" {
+				images = append(images, blob)
 			}
 			if p.FunctionResponse != nil {
 				for _, rp := range p.FunctionResponse.Parts {

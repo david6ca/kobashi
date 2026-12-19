@@ -68,6 +68,7 @@ const (
 		idNetworkDone
 	*/
 	idAntigravity
+	idFreefall
 	idAppearanceLabel
 	idAppearance
 	idAccounts
@@ -271,6 +272,7 @@ func (w *Window) build() error {
 		{"BUTTON", "&Codex", "connected", idCodex, 18, 118, 364, 44, 0x10000 | 3},
 		{"BUTTON", "C&laude Code", "connected", idClaude, 18, 162, 364, 44, 0x10000 | 3},
 		{"BUTTON", "Google &Antigravity", "connected", idAntigravity, 18, 206, 364, 44, 0x10000 | 3},
+		{"BUTTON", "&Freefall", "connected", idFreefall, 18, 250, 364, 44, 0x10000 | 3},
 		{"BUTTON", "Back", "settings", idSettingsBack, 16, 16, 32, 32, 0x10000},
 		{"STATIC", "Settings", "settings", 9, 48, 24, 328, 22, 0},
 		{"BUTTON", "&Start at login", "settings", idStartup, 16, 64, 368, 32, 0x10000 | 3},
@@ -434,7 +436,7 @@ func (w *Window) post(path string, value map[string]any) {
 	}
 	w.focus = proc("GetFocus")
 	w.busy = true
-	w.pendingBridge = map[string]int{"/api/toggle-codex": idCodex, "/api/toggle-claude": idClaude, "/api/toggle-antigravity": idAntigravity}[path]
+	w.pendingBridge = map[string]int{"/api/toggle-codex": idCodex, "/api/toggle-claude": idClaude, "/api/toggle-antigravity": idAntigravity, "/api/toggle-freefall": idFreefall}[path]
 	w.notice = ""
 	if w.pendingBridge == 0 && path != "/api/settings" && path != "/api/appearance" && path != "/api/language" {
 		w.notice = "Working..."
@@ -547,6 +549,7 @@ func (w *Window) render() {
 	check(idCodex, w.status["codexEnabled"])
 	check(idClaude, w.status["claudeEnabled"])
 	check(idAntigravity, w.status["antigravityEnabled"])
+	check(idFreefall, w.status["freefallEnabled"])
 	check(idStartup, w.settings["startAtLogin"])
 	check(idTray, w.settings["closeToTray"])
 	appearance := uintptr(0)
@@ -708,8 +711,8 @@ func (w *Window) accept(e event) {
 		w.status["language"] = e.value["language"]
 	case "/api/settings":
 		w.settings = e.value
-	case "/api/toggle-codex", "/api/toggle-claude", "/api/toggle-antigravity":
-		for _, key := range []string{"codexEnabled", "claudeEnabled", "antigravityEnabled"} {
+	case "/api/toggle-codex", "/api/toggle-claude", "/api/toggle-antigravity", "/api/toggle-freefall":
+		for _, key := range []string{"codexEnabled", "claudeEnabled", "antigravityEnabled", "freefallEnabled"} {
 			w.status[key] = e.value[key]
 		}
 	/*
@@ -858,6 +861,8 @@ func (w *Window) command(id int) {
 		w.post("/api/toggle-claude", map[string]any{})
 	case idAntigravity:
 		w.post("/api/toggle-antigravity", map[string]any{})
+	case idFreefall:
+		w.post("/api/toggle-freefall", map[string]any{})
 	case idDisconnect:
 		if err := w.showAccounts(); err != nil {
 			w.notice = err.Error()

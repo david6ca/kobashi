@@ -658,7 +658,7 @@ func (a *App) probe(ctx context.Context, entry modelEntry) modelRecord {
 		var response *http.Response
 		var err error
 		if chatOnly(entry.Model) {
-			response, err = a.codexChat(bounded, body, &authRetried)
+			response, err = a.codexChat(bounded, body, &authRetried, nil)
 		} else {
 			response, err = a.copilotWithRetry(bounded, "POST", "/v1/responses", jsonBytes(body), &authRetried)
 		}

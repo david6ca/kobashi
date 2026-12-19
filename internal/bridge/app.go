@@ -41,6 +41,7 @@ type session struct {
 	Codex       bool      `json:"codexEnabled"`
 	Claude      bool      `json:"claudeEnabled"`
 	Antigravity bool      `json:"antigravityEnabled"`
+	Freefall    bool      `json:"freefallEnabled"`
 	Method      string    `json:"authMethod"`
 	Accounts    []account `json:"accounts,omitempty"`
 	// RemoteURL   string `json:"remoteURL,omitempty"`
@@ -174,6 +175,12 @@ func (a *App) ControlURL() string   { return fmt.Sprintf("http://127.0.0.1:%d", 
 func (a *App) AntigravityURL() string {
 	return fmt.Sprintf("http://127.0.0.1:%d", a.options.Ports.Codex+6)
 }
+func (a *App) FreefallURL() string {
+	return fmt.Sprintf("http://127.0.0.1:%d/v1", a.options.Ports.Codex+5)
+}
+func (a *App) FreefallGeminiURL() string {
+	return fmt.Sprintf("http://127.0.0.1:%d/v1beta", a.options.Ports.Codex+5)
+}
 func (a *App) Closed() <-chan struct{} { return a.closed }
 func (a *App) path(name string) string { return filepath.Join(a.options.Home, ".kobashi", name) }
 func (a *App) report(err error) { a.reportSource("", err) }
@@ -199,8 +206,8 @@ func (a *App) clearSourceError(source string) {
 	a.mu.Unlock()
 }
 func (a *App) Start() error {
-	handlers := []http.Handler{http.HandlerFunc(a.codex), http.HandlerFunc(a.control), http.HandlerFunc(a.claude), http.HandlerFunc(a.antigravity)}
-	ports := []int{a.options.Ports.Codex, a.options.Ports.Control, a.options.Ports.Claude, a.options.Ports.Codex + 6}
+	handlers := []http.Handler{http.HandlerFunc(a.codex), http.HandlerFunc(a.control), http.HandlerFunc(a.claude), http.HandlerFunc(a.freefall), http.HandlerFunc(a.antigravity)}
+	ports := []int{a.options.Ports.Codex, a.options.Ports.Control, a.options.Ports.Claude, a.options.Ports.Codex + 5, a.options.Ports.Codex + 6}
 	listeners := []net.Listener{}
 	for _, port := range ports {
 		listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
@@ -316,6 +323,11 @@ func (a *App) initialize() {
 			a.reportSource("antigravity", err)
 		}
 	}
+	if saved.Freefall {
+		if err = a.injectFreefall(); err != nil {
+			a.reportSource("freefall", err)
+		}
+	}
 	a.startWatcher()
 }
 func (a *App) configureStartup(enabled bool) error {
@@ -403,6 +415,9 @@ func (a *App) Stop() error {
 		if state.Antigravity {
 			result = errors.Join(result, a.restoreAntigravity())
 		}
+		if state.Freefall {
+			result = errors.Join(result, a.restoreFreefall())
+		}
 		a.actions.Unlock()
 		a.stopError = result
 		a.report(result)
@@ -414,7 +429,7 @@ func (a *App) Stop() error {
 func (a *App) snapshot() session  { a.mu.RLock(); defer a.mu.RUnlock(); return a.state }
 func (a *App) clientStates() object {
 	s := a.snapshot()
-	return object{"codexEnabled": s.Codex, "claudeEnabled": s.Claude, "antigravityEnabled": s.Antigravity}
+	return object{"codexEnabled": s.Codex, "claudeEnabled": s.Claude, "antigravityEnabled": s.Antigravity, "freefallEnabled": s.Freefall}
 }
 func (a *App) saveSession() error { return writeJSON(a.path("session.json"), a.snapshot()) }
 func (a *App) disconnect() error {
@@ -435,6 +450,9 @@ func (a *App) disconnectAccounts(accounts []account) error {
 	}
 	if state.Antigravity {
 		err = errors.Join(err, a.restoreAntigravity())
+	}
+	if state.Freefall {
+		err = errors.Join(err, a.restoreFreefall())
 	}
 	if err != nil {
 		return err
@@ -662,6 +680,7 @@ func (a *App) control(w http.ResponseWriter, r *http.Request) {
 			s := a.state
 			status := object{"ready": a.ready, "connected": s.active(), "username": s.Username, "authMethod": s.Method, "codexEnabled": s.Codex, "claudeEnabled": s.Claude,
 				"antigravityEnabled": s.Antigravity, "antigravityURL": a.AntigravityURL(),
+				"freefallEnabled": s.Freefall, "freefallURL": a.FreefallURL(),
 				"version": a.options.Version, "error": a.lastError, "lastEffort": a.lastEffort, "usage": a.usage, "appearance": a.appearance, "language": a.language}
 			status["accounts"] = publicAccounts(s)
 			// status["remoteURL"] = s.RemoteURL
@@ -791,6 +810,9 @@ func (a *App) control(w http.ResponseWriter, r *http.Request) {
 		}
 	case "/api/toggle-antigravity":
 		err = a.toggleAntigravity()
+		result = a.clientStates()
+	case "/api/toggle-freefall":
+		err = a.toggleFreefall()
 		result = a.clientStates()
 	case "/api/toggle-codex", "/api/toggle-claude":
 		state := a.snapshot()

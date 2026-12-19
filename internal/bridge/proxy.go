@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -22,6 +23,7 @@ type inferenceClient string
 const (
 	codexClient       inferenceClient = "Codex"
 	antigravityClient inferenceClient = "Google Antigravity"
+	freefallClient    inferenceClient = "Freefall"
 )
 
 // Each adapter handles both the request and its response; a native route forwards both.
@@ -43,6 +45,10 @@ func (client inferenceClient) adapterFor(model object) protocolAdapter {
 		if !contains(stringsOf(model["supported_endpoints"]), "/chat/completions") {
 			return chatViaResponses
 		}
+	case freefallClient:
+		if !contains(stringsOf(model["supported_endpoints"]), "/chat/completions") {
+			return chatViaResponses
+		}
 	}
 	return nativeProtocol
 }
@@ -58,6 +64,8 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 		enabled = state.Codex
 	case antigravityClient:
 		enabled = state.Antigravity
+	case freefallClient:
+		enabled = state.Freefall
 	}
 	if client != codexClient {
 		if !((r.Method == "GET" && r.URL.Path == "/v1/models") ||
@@ -73,7 +81,16 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 	if client == antigravityClient && !a.prepareAntigravityRequest(w, r, state) {
 		return
 	}
-	if client == codexClient && contains([]string{"/v1/responses", "/v1/responses/compact"}, r.URL.Path) && r.Method != http.MethodPost {
+	var freefallModel object
+	if client == freefallClient {
+		var ok bool
+		freefallModel, ok = a.prepareFreefallOpenAIRequest(w, r)
+		if !ok {
+			return
+		}
+	}
+	codexResponses := client == codexClient && contains([]string{"/v1/responses", "/v1/responses/compact"}, r.URL.Path)
+	if codexResponses && r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		log.Printf("request=%s client=Codex rejected reason=method_not_allowed websocket_upgrade=%t", requestLogID(r.Context()), strings.EqualFold(r.Header.Get("Upgrade"), "websocket"))
 		respond(w, http.StatusMethodNotAllowed, object{"error": object{"code": "method_not_allowed", "message": "Use POST for this endpoint; WebSocket is not supported."}})
@@ -198,6 +215,8 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 		a.models.mu.Lock()
 		adapter = client.adapterFor(a.models.latest[metadata.Model].Model)
 		a.models.mu.Unlock()
+	} else if client == freefallClient && requestBody != nil && isResponsesPath && chatOnly(freefallModel) {
+		adapter = responsesViaChat
 	}
 	if adapter == responsesViaChat && r.URL.Path != "/v1/responses" {
 		respond(w, 400, object{"error": object{"message": "This model does not support remote compaction"}})
@@ -207,12 +226,21 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 	historyRetried := false
 	compatRetries := 0
 	tooLargeStage := 0
+	payload := codexPayload{cache: &a.pngPayloads}
 	for attempt := 0; attempt < 6; attempt++ {
 		var response *http.Response
 		var err error
 		if adapter == responsesViaChat {
-			response, err = a.codexChat(r.Context(), requestBody, &authRetried)
+			response, err = a.codexChat(r.Context(), requestBody, &authRetried, &payload)
 		} else {
+			if codexResponses && payload.prepare(requestBody, len(body)) {
+				if next := jsonBytesRaw(requestBody); len(next) > 0 && len(next) < len(body) {
+					body = next
+					payload.record(r.Context(), len(body))
+				} else {
+					payload.restore()
+				}
+			}
 			response, err = a.copilotWithRetry(r.Context(), r.Method, path, body, &authRetried)
 		}
 		if err != nil {
@@ -220,6 +248,7 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 			return
 		}
 		if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusBadRequest {
+			payload.restore()
 			data, e := readResponse(response, 16<<20)
 			if e != nil {
 				respond(w, 502, object{"error": e.Error()})
@@ -241,6 +270,14 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 			if e != nil {
 				respond(w, 502, object{"error": e.Error()})
 				return
+			}
+			if codexResponses && attempt < 5 && payload.retry(requestBody) {
+				next := jsonBytesRaw(requestBody)
+				if len(next) > 0 && len(next) < len(body) {
+					log.Printf("request=%s client=Codex retry reason=request_too_large strategy=compress_images images=%d before_bytes=%d", requestLogID(r.Context()), payload.changed, payload.size)
+					body = next
+					continue
+				}
 			}
 			if isChatPath && requestBody != nil && attempt < 5 {
 				if next, strategy, items, nextStage, ok := shrinkChatCompletionsFor413(requestBody, body, tooLargeStage); ok {
@@ -265,10 +302,14 @@ func (a *App) openAIFor(w http.ResponseWriter, r *http.Request, client inference
 				}
 				logMsg = strings.TrimSpace(string(snippet))
 			}
-			log.Printf("request=%s client=%s upstream_failure status=413 model=%q request_bytes=%d upstream_request_bytes=%d code=%q message=%q", requestLogID(r.Context()), name, metadata.Model, requestBytes, len(body), str(detail["code"]), logMsg)
+			upstreamBytes := len(body)
+			if codexResponses {
+				upstreamBytes = payload.size
+			}
+			log.Printf("request=%s client=%s upstream_failure status=413 model=%q request_bytes=%d upstream_request_bytes=%d code=%q message=%q", requestLogID(r.Context()), name, metadata.Model, requestBytes, upstreamBytes, str(detail["code"]), logMsg)
 			// Codex retries HTTP 413 even with X-Should-Retry: false, but treats
 			// HTTP 400 as a terminal request error. Keep the original status in
-			// diagnostics and headers; do not teach model rules or replay the body.
+			// diagnostics and headers; never replay the same oversized body.
 			if parseError(errorBody) != nil || str(errorBody["error"]) != "" {
 				message := "Request too large for GitHub Copilot. Reduce attachments or shorten the conversation."
 				if upstreamMessage := str(detail["message"]); upstreamMessage != "" {
@@ -466,20 +507,45 @@ func (a *App) claude(w http.ResponseWriter, r *http.Request) {
 		claudeError(w, 404, "Not found")
 		return
 	}
+	a.handleAnthropicMessages(w, r, "Claude", false)
+}
+
+func (a *App) handleAnthropicMessages(w http.ResponseWriter, r *http.Request, clientLabel string, strictModel bool) {
 	body, err := readObject(r.Body, 256<<20)
 	if err != nil {
 		claudeError(w, 400, "Invalid JSON: "+err.Error())
 		return
 	}
-	if r.URL.Path == "/v1/messages/count_tokens" {
+	if strings.HasSuffix(r.URL.Path, "/count_tokens") {
 		respond(w, 200, object{"input_tokens": estimateTokens(body)})
 		return
 	}
 	request := anthropicToOpenAI(body)
 	log.Printf("request=%s model=%q stream=%t", requestLogID(r.Context()), str(body["model"]), body["stream"] == true)
 	raw, err := a.discover(r.Context(), false)
-	if err != nil {
-		log.Printf("request=%s client=Claude model_discovery_error=%q", requestLogID(r.Context()), diagnosticError(err))
+	if strictModel {
+		if err != nil {
+			claudeError(w, 502, err.Error())
+			return
+		}
+		requested := str(body["model"])
+		chosen, effort := resolveFreefallAnthropicModel(raw, requested)
+		if chosen == nil {
+			claudeError(w, 400, fmt.Sprintf("Model %q is unavailable for the selected Kobashi account; choose a current model", requested))
+			return
+		}
+		request["model"] = chosen["id"]
+		if effort != "" {
+			request["reasoning_effort"] = effort
+		}
+		sanitizeFreefallReasoningEffort(request, chosen)
+		normalizeAntigravityToolSchemas(request)
+		if !contains(stringsOf(chosen["supported_endpoints"]), "/chat/completions") {
+			a.anthropicViaResponses(w, r, body, request, requested)
+			return
+		}
+	} else if err != nil {
+		log.Printf("request=%s client=%s model_discovery_error=%q", requestLogID(r.Context()), clientLabel, diagnosticError(err))
 		request["model"] = defaultClaude
 	} else {
 		request["model"] = mapClaude(str(request["model"]), raw)
@@ -530,9 +596,9 @@ func (a *App) claude(w http.ResponseWriter, r *http.Request) {
 		if r.Context().Err() != nil {
 			outcome = "canceled"
 		}
-		log.Printf("request=%s client=Claude stream_end outcome=%s error=%q context_error=%q", requestLogID(r.Context()), outcome, diagnosticError(err), diagnosticError(r.Context().Err()))
+		log.Printf("request=%s client=%s stream_end outcome=%s error=%q context_error=%q", requestLogID(r.Context()), clientLabel, outcome, diagnosticError(err), diagnosticError(r.Context().Err()))
 		if err != nil {
-			log.Printf("request=%s client=Claude upstream_stream_error=%q", requestLogID(r.Context()), diagnosticError(err))
+			log.Printf("request=%s client=%s upstream_stream_error=%q", requestLogID(r.Context()), clientLabel, diagnosticError(err))
 		}
 		return
 	}

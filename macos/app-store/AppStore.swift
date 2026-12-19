@@ -6,7 +6,7 @@ final class AppStoreDelegate: AppDelegate {
     private var scopes: [String: URL] = [:]
 
     override func action(_ path: String, _ body: [String: Any] = [:]) {
-        let clients = ["/api/toggle-codex": "codex", "/api/toggle-claude": "claude", "/api/toggle-antigravity": "antigravity"]
+        let clients = ["/api/toggle-codex": "codex", "/api/toggle-claude": "claude", "/api/toggle-antigravity": "antigravity", "/api/toggle-freefall": "freefall"]
         if let client = clients[path], status[client + "Enabled"] as? Bool != true,
            !authorizeClientFolder(client) { return }
         super.action(path, body)
@@ -26,7 +26,7 @@ final class AppStoreDelegate: AppDelegate {
             }
         }
         let panel = NSOpenPanel()
-        panel.title = ["codex": "Codex", "claude": "Claude Code", "antigravity": "Google Antigravity"][client]!
+        panel.title = ["codex": "Codex", "claude": "Claude Code", "antigravity": "Google Antigravity", "freefall": "Freefall"][client]!
         panel.message = L("Choose client configuration folder")
         panel.prompt = L("Allow")
         panel.canChooseDirectories = true
@@ -34,7 +34,8 @@ final class AppStoreDelegate: AppDelegate {
         panel.allowsMultipleSelection = false
         panel.showsHiddenFiles = true
         if let user = getpwuid(getuid()), let home = user.pointee.pw_dir {
-            panel.directoryURL = URL(fileURLWithPath: String(cString: home)).appendingPathComponent("." + client)
+            let folder = client == "freefall" ? ".config/freefall" : "." + client
+            panel.directoryURL = URL(fileURLWithPath: String(cString: home)).appendingPathComponent(folder)
         }
         guard panel.runModal() == .OK, let url = panel.url else { return false }
         do {
